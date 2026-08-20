@@ -1,0 +1,131 @@
+# Histopathologic Cancer Detection — Project Constitution
+
+## 1. Purpose
+Portfolio-quality deep learning project for the Kaggle "Histopathologic Cancer
+Detection" competition. Binary classification of 96x96 RGB histopathology patches;
+label = 1 when metastatic tissue is present in the central 32x32 region.
+
+Optimisation priority, in strict order:
+CORRECTNESS > REPRODUCIBILITY > SCIENTIFIC REASONING > PERFORMANCE > CONVENIENCE.
+
+Effort is concentrated on the ML/DL model and the scientific analysis.
+MLOps is explicitly NOT a priority.
+
+Required deliverables: professional repository, clean modular code, baseline model,
+final deep learning model, standalone inference script, metrics, error analysis,
+10-minute presentation + 2 minutes Q&A.
+
+## 2. Roles
+- The user (Aleksandr, junior ML developer) and an external GPT architect decide
+  architecture and experiments.
+- The assistant is the implementation engineer. It implements, verifies, and reports.
+- The assistant does NOT make major architectural decisions silently.
+
+## 3. Technology stack (pinned — do not alter casually)
+- Windows 11, PowerShell 5.1. `&&` is NOT a valid separator; use `;`.
+- Python 3.12.10 64-bit, venv at `.venv`, invoked as `.\.venv\Scripts\python.exe`.
+- torch==2.11.0+cu128, torchvision==0.26.0+cu128 (extra index:
+  https://download.pytorch.org/whl/cu128)
+- numpy==2.5.2, pandas==3.0.5, matplotlib==3.11.1, pillow==12.3.0
+- scikit-learn==1.9.0, pyyaml==6.0.3
+- jupyterlab==4.6.3, ipykernel==7.3.0, nbconvert==7.17.1, nbformat==5.11.1
+- GPU: NVIDIA RTX 5060 Laptop, sm_120 (Blackwell), 7.96 GiB VRAM. 16 GB system RAM.
+- ruff/black/isort are configured in pyproject.toml but are NOT installed.
+
+NEVER replace the PyTorch installation or install another CUDA build.
+
+## 4. Coding style
+- Python 3.10+ syntax, `from __future__ import annotations`, full type hints.
+- Line length 100. Import order: stdlib, third-party, local.
+- Scripts insert the repo root on `sys.path` and use `# noqa: E402` for imports after.
+- Docstrings explain WHY a choice was made, citing measurements where they exist.
+- Comments state constraints, trade-offs, or non-obvious intent. Never narrate code.
+- A docstring or comment that has become false is a defect. Fix it in the same change.
+- No emojis anywhere.
+
+## 5. Architecture principles
+- `src/` is a library: importable, side-effect free, no CLI, no `__main__` work.
+- `scripts/` holds entry points: argument parsing, orchestration, printing.
+- One training entry point (`scripts/train_baseline.py`), driven by config. Do not
+  create a second training framework.
+- Modules are single-responsibility. `dataset.py` knows nothing about models;
+  `model.py` knows nothing about data; `trainer.py` holds no experiment policy.
+- Paths derive from `src.utils.ProjectPaths`, which finds the repo root by searching
+  upward for `pyproject.toml`. NEVER hardcode an absolute path.
+- Configuration is read from `configs/config.yaml` only via `src.utils.load_config`.
+- Failures are loud and named. Never substitute placeholder data for a bad input.
+
+## 6. ML engineering rules
+- Model emits raw logits. No sigmoid inside the model. Loss is `BCEWithLogitsLoss`.
+- Targets are float32 of shape `[B, 1]` matching a single-logit head.
+- Metrics come from scikit-learn, never hand-rolled.
+- Model selection metric is validation ROC-AUC — threshold-free.
+- Threshold 0.5 is a reporting convention, not a tuned value.
+- NEVER use the Kaggle test set for model selection or threshold tuning.
+- NEVER fabricate patient/slide grouping; the dataset has none. NEVER claim
+  cross-slide generalisation. Validation is an upper bound.
+- Do not resize to 224x224 by reflex. Native 96x96 unless an experiment says otherwise.
+- Do not assume ImageNet transfer learning is automatically better.
+
+## 7. Reproducibility rules
+- Seed is 42 everywhere. The split is fixed and must not be regenerated differently.
+- Training uses `cudnn.benchmark=True` for speed (set by `src.utils.set_seed`).
+- Evaluation pins `cudnn.deterministic=True, benchmark=False` via the
+  `deterministic_cudnn()` context manager in `scripts/evaluate_baseline.py`, which
+  saves and restores the global flags. Reported metrics must be reproducible.
+- Checkpoints store `state_dict` plus architecture kwargs, never a pickled module.
+- Checkpoints must load with `weights_only=True` and `strict=True`. Store
+  `torch.__version__` as `str()`, never the raw TorchVersion object.
+- Every run records its config, seed, determinism flags, and torch version.
+
+## 8. Git workflow
+- Branch: `master`.
+- Commit only when explicitly asked. One commit per approved unit of work.
+- Before any commit, report: files changed, files deleted, files to be committed,
+  files intentionally ignored, verification results. Then STOP for approval.
+- NEVER rewrite history, force-push, or amend a commit without explicit instruction.
+- Committed: source, config, README, requirements, provenance JSONs, metrics tables,
+  figures, notebooks.
+- Never committed: raw images, `train_labels.csv`, `sample_submission.csv`, split CSV
+  caches, EDA scan caches, `.venv`, `__pycache__`, and ALL model checkpoints
+  (`*.pt`, `*.pth`, `*.ckpt`, `*.onnx`, `*.safetensors`). This policy is deliberate
+  and must scale to large ResNet checkpoints.
+
+## 9. Experimentation rules
+- Small number of meaningful experiments, not a sweep.
+- One variable at a time where possible. When several move together, say so
+  explicitly and state what can and cannot be concluded.
+- Every experiment gets a unique `experiment.name`, which prefixes all its artifacts.
+  NEVER overwrite a previous experiment's checkpoint or metrics.
+- `configs/config.yaml` describes ONE experiment at a time — the current one.
+  Superseded configs live in each run's committed `*_summary.json`, in the `config`
+  block inside its checkpoint, and in git history.
+- Before proposing an experiment, state: hypothesis, architecture, resolution,
+  preprocessing, normalisation, augmentation, optimizer, LR, batch size, epochs,
+  selection metric, expected VRAM, expected runtime, the scientific question, and why
+  it beats jumping to something more complex.
+- Verify before training: imports, data pipeline, model checks, then a subset smoke test.
+
+## 10. Working protocol
+Implementation -> verification -> report -> approval -> next step.
+After each chunk report: what changed, commands executed, PASS/FAIL. Then STOP.
+Do not generate the whole project at once.
+
+## 11. Evidence rules
+- Every claim is measured, verified from code, or explicitly labelled a HYPOTHESIS.
+- Never present an assumption as a measured result.
+- Never claim something was verified when it was only reasoned about.
+- Never hide a failure. Report failing checks prominently.
+- If new evidence contradicts an earlier conclusion, say so plainly and correct it.
+
+## 12. NEVER do without explicit approval
+- Start any training run.
+- Install, upgrade, or remove any package; change any pin.
+- Modify the model architecture, preprocessing, normalisation, or the verified
+  data pipeline.
+- Regenerate the train/validation split.
+- Stage or create a git commit; delete any tracked file.
+- Overwrite or modify `outputs/checkpoints/baseline_cnn_best.pt`.
+- Change the reported baseline metrics.
+- Add MLOps infrastructure or any new dependency.
+- Launch an experiment requiring significant GPU time (give an estimate, then wait).

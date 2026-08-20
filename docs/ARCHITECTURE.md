@@ -1,0 +1,695 @@
+# Architecture
+
+Technical reference for the repository. Describes module responsibilities, the flow of
+configuration and data, and the training, evaluation, checkpoint, and metrics pipelines.
+
+## 1. Folder structure
+
+```
+histopathologic-cancer-detection/
+├── .cursorrules                      Project constitution
+├── .gitignore
+├── pyproject.toml                    Packaging + ruff/black/isort config (tools not installed)
+├── README.md                         Public-facing summary; results table
+├── requirements.txt                  Pinned environment, cu128 extra index
+│
+├── configs/
+│   └── config.yaml                   Single source of truth for the CURRENT experiment
+│
+├── data/                             Derived artifacts only; raw data never written here
+│   ├── README.md                     [committed]
+│   ├── dataset_manifest.json         [committed] hashes + file counts of raw data
+│   ├── split_metadata.json           [committed] split provenance
+│   ├── train_split.csv               [ignored] regenerable from seed
+│   ├── val_split.csv                 [ignored] regenerable from seed
+│   ├── scan_train.csv                [ignored] 52 MB EDA scan cache
+│   └── scan_test.csv                 [ignored] 13 MB EDA scan cache
+│
+├── notebooks/
+│   └── 01_eda.ipynb                  Phase 1 exploratory data analysis
+│
+├── outputs/
+│   ├── checkpoints/                  [all ignored] *.pt
+│   │   └── baseline_cnn_best.pt      sha256 8123effd…e44d64b
+│   ├── figures/                      [committed] 01..06 *.png
+│   ├── logs/                         [.gitkeep only]
+│   ├── metrics/                      [committed]
+│   │   ├── baseline_cnn_history.csv
+│   │   ├── baseline_cnn_summary.json
+│   │   └── baseline_cnn_evaluation.json
+│   └── submissions/                  [.gitkeep only]
+│
+├── scripts/                          Entry points
+│   ├── make_split.py
+│   ├── verify_data_pipeline.py
+│   ├── verify_model.py
+│   ├── train_baseline.py
+│   ├── evaluate_baseline.py
+│   └── verify_converged_training.py
+│
+├── src/                              Importable library, no side effects
+│   ├── __init__.py
+│   ├── utils.py
+│   ├── split.py
+│   ├── dataset.py
+│   ├── transforms.py
+│   ├── model.py
+│   ├── metrics.py
+│   ├── trainer.py
+│   ├── eda_utils.py
+│   └── predict.py                    Placeholder; standalone inference, NOT implemented
+│
+├── train/                            [ignored] 220,025 raw TIFF
+├── test/                             [ignored] 57,458 raw TIFF
+├── train_labels.csv                  [ignored]
+├── sample_submission.csv             [ignored]
+└── .venv/                            [ignored]
+```
+
+`models/` existed in Phase 0 and was deleted: checkpoints live in `outputs/checkpoints/`,
+and torchvision fetches pretrained weights into its own hub cache.
+
+## 2. `src/` module responsibilities
+
+### `src/utils.py`
+Foundation layer. Module-level imports are kept light (stdlib only); torch, numpy, and
+yaml are imported lazily inside the functions that need them, so a script can locate the
+repository and fail cleanly before heavy imports.
+
+- `find_project_root(start)` — walks upward for the `pyproject.toml` marker.
+- `ProjectPaths` — frozen dataclass exposing every canonical location as a property:
+  `train_images`, `test_images`, `train_labels`, `sample_submission`, `data_dir`,
+  `train_split`, `val_split`, `split_metadata`, `figures_dir`, `logs_dir`,
+  `checkpoints_dir`, `metrics_dir`, `config_file`.
+  Guards: `require_dataset()`, `require_split()`, `ensure_output_dirs()`.
+- `get_paths(start)` — constructor helper.
+- `set_seed(seed=42, *, deterministic=False)` — seeds `random`, `numpy`,
+  `PYTHONHASHSEED`, torch CPU and all CUDA devices. With `deterministic=False` (the
+  default, used by training) it sets `cudnn.benchmark = True`. With `deterministic=True`
+  it pins cuDNN and calls `use_deterministic_algorithms(True, warn_only=True)`.
+- `load_config(path)` — YAML to dict; raises if the top level is not a mapping.
+- Constants: `DEFAULT_SEED=42`, `IMAGE_EXTENSION=".tif"`, `IMAGE_SIZE=96`,
+  `IMAGE_CHANNELS=3`.
+
+Paths are NOT configurable from YAML. Nothing reads a `paths:` section.
+
+### `src/split.py`
+Deterministic stratified split. pandas + numpy only.
+
+- `make_stratified_split(labels, *, validation_fraction, seed, ...)`
+- `build_split_metadata(...)` — counts, percentages, procedure text, library versions,
+  source filename and its SHA-256.
+- `write_split(...)`, `load_split(train_path, val_path)` — forces `id` to `str`.
+- `verify_split(train, validation, original)` — returns a name→bool map of invariants.
+
+Procedure (order-independent and auditable):
+1. Sort rows by `id` ascending.
+2. Handle each class separately, in ascending class order.
+3. For class `c`, create `np.random.default_rng([seed, c])` — a per-class generator, so
+   one class's assignment does not depend on the other's size or contents.
+4. Permute that class's positional indices.
+5. First `round(n_c * validation_fraction)` become validation (round-half-to-even).
+6. Concatenate and re-sort each side by `id` for a canonical, diff-friendly order.
+
+### `src/dataset.py`
+- `HistopathologyDataset(dataframe, image_dir, transform, ...)` — maps `id`/`label` rows
+  onto `<id>.tif` files. Materialises ids and labels into plain Python lists in
+  `__init__`, so `__getitem__` performs no pandas indexing and workers do not carry a
+  DataFrame. Returns `(image, label)` with label a float32 tensor of shape `(1,)`,
+  collating to `[B, 1]` to match a single-logit head.
+- `ImageLoadError` — dedicated exception. A failed read raises, naming the file; a
+  placeholder image is never substituted.
+- `build_dataloader(dataset, *, shuffle, batch_size, num_workers, pin_memory, drop_last,
+  persistent_workers, seed)` — `shuffle` is required, not defaulted, so intent is stated
+  at each call site. `pin_memory=None` resolves to `torch.cuda.is_available()`. A `seed`
+  creates a dedicated `torch.Generator` for shuffling.
+
+Images are streamed, never preloaded: 220,025 patches as float32 CHW would need roughly
+22 GB against 16 GB of system RAM. Peak memory scales with `batch_size × num_workers`.
+
+### `src/transforms.py`
+Hand-written tensor transforms; torchvision is installed but not used here, to keep the
+augmentation set explicit in one file and independent of torchvision API changes.
+
+- Normalisation presets: `imagenet` = (0.485,0.456,0.406)/(0.229,0.224,0.225);
+  `unit` = zeros/ones. `resolve_normalization(name_or_pair)` is the single resolution point.
+- `Compose`, `ToTensor` (fixed /255 divisor), `Normalize`, `RandomHorizontalFlip`,
+  `RandomVerticalFlip`, `RandomRotation90`.
+- `build_train_transform(normalization, *, horizontal_flip_p, vertical_flip_p, rotate90)`
+  → `ToTensor → hflip → vflip → rot90 → Normalize`.
+- `build_val_transform(normalization)` → `ToTensor → Normalize`. Deterministic.
+
+All three augmentations are lossless index permutations generating the dihedral group of
+the square (8 orientations). No interpolation, padding, or cropping; no pixel value
+changes. Resolution stays at native 96x96.
+
+### `src/model.py`
+- `ConvBlock` — `Conv2d(3x3, padding=1, bias=False) → BatchNorm2d → ReLU(inplace) →
+  MaxPool2d(2)`. Bias is omitted because BatchNorm immediately subtracts a learned
+  per-channel mean, making it redundant.
+- `BaselineCNN(in_channels=3, num_classes=1, dropout=0.2, widths=(32,64,128))` —
+  three blocks (96→48→24→12), `AdaptiveAvgPool2d(1)`, `Dropout`, `Linear(128,1)`.
+  Global average pooling keeps the head at 129 parameters instead of the ~2.4M a
+  flattened 128×12×12 linear layer would need, and makes the head resolution-independent.
+  **93,601 trainable parameters.** Returns raw logits.
+- `build_model(name, **kwargs)` — name→class registry, so scripts do not import classes.
+- `count_parameters(model)` → `(trainable, total)`.
+
+### `src/metrics.py`
+- `BinaryMetrics` — frozen dataclass: `roc_auc, accuracy, precision, recall, f1,
+  tn, fp, fn, tp, n_samples, threshold`, plus `confusion_matrix`, `to_dict()`,
+  `format_summary()`, `format_confusion()`.
+- `compute_binary_metrics(y_true, y_prob, *, threshold=0.5)` — scikit-learn backed.
+  Requires probabilities, not logits: ROC-AUC would survive logits (rank-based, sigmoid
+  is monotonic) but every threshold-dependent metric would silently break. Returns
+  `roc_auc = NaN` rather than raising when only one class is present.
+
+### `src/trainer.py`
+Policy-free loop primitives and checkpoint I/O. Orchestration lives in the scripts.
+
+- `resolve_device(preferred)` — falls back to CPU when CUDA is absent; raises if CUDA
+  was explicitly requested but is unavailable.
+- `train_one_epoch(...)` → `{loss, n_samples, seconds}`. Loss is weighted by batch size
+  so a smaller trailing batch does not skew the mean.
+- `validate_one_epoch(...)` → `{loss, n_samples, seconds, y_true, y_prob}` under
+  `@torch.no_grad()`. Applies `torch.sigmoid` once, here, so the caller can compute any
+  metric without a second pass.
+- `EarlyStopping(patience)` — `update(value, epoch) -> bool`, `should_stop` property,
+  `state()` returning plain data. Higher is better; improvement is strictly `value > best`.
+  The constructor takes `patience` and nothing else: **no `min_delta` parameter exists**.
+  That matches the checkpoint criterion exactly. A NaN metric compares False and counts as
+  a bad epoch. See section 12 for the full contract and for the proposed, unimplemented
+  `min_delta`.
+- `save_checkpoint(path, *, model, optimizer, epoch, val_roc_auc, config, seed,
+  scheduler=None, extra=None)` — writes `state_dict`s only. `scheduler_state_dict` is
+  always present, `None` when there is no scheduler. `torch_version` is stored as
+  `str()`, because a raw `TorchVersion` would force `weights_only=False` on load.
+- `load_checkpoint(path, map_location="cpu")` — `torch.load(..., weights_only=True)`.
+
+The learning-rate schedule is deliberately NOT built here: which schedule an experiment
+uses is part of that experiment's definition.
+
+### `src/eda_utils.py`
+Helpers for `notebooks/01_eda.ipynb`, including `save_figure(fig, name, figures_dir, dpi)`.
+
+### `src/predict.py`
+Placeholder. Reserved filename for the required standalone inference entry point.
+Not implemented.
+
+## 3. Scripts
+
+| Script | Purpose | Exit codes |
+|---|---|---|
+| `make_split.py` | Generates `train_split.csv`, `val_split.csv`, `split_metadata.json`. Refuses to overwrite without `--force`. Verifies invariants before writing. | 0 / 1 |
+| `verify_data_pipeline.py` | 21 checks: split invariants, Dataset contract, transform contract, DataLoader batching, worker spawning, raw-data integrity against the manifest. Torch-dependent checks SKIP rather than crash if torch is absent; a skip is never a pass. | 0 / 1 / 2 (skips) |
+| `verify_model.py` | Model shape/gradient/finiteness checks on CPU and CUDA, plus a VRAM probe at batch 32/64/128. Asserts no sigmoid module exists. | 0 / 1 |
+| `train_baseline.py` | The single training entry point, driven by config. Despite the name it is generic. | 0 / 1 |
+| `evaluate_baseline.py` | Evaluates a saved checkpoint on the validation split under deterministic cuDNN. Trains nothing. | 0 |
+| `verify_converged_training.py` | Smoke test for the scheduler, early stopping, and extended checkpoint. Cleans up its own artifacts unless `--keep`. | 0 / 1 |
+
+## 4. Configuration flow
+
+```
+configs/config.yaml
+   └─> src.utils.load_config()  ->  dict
+          └─> scripts/train_baseline.py
+                 ├─ config["experiment"]["name"]   -> artifact tag
+                 ├─ config["data"]                 -> normalization; copied to checkpoint
+                 ├─ config["loader"]               -> num_workers, persistent_workers
+                 ├─ config["model"]                -> model kwargs
+                 └─ config["training"]             -> epochs, batch_size, lr, wd, seed,
+                                                      device, threshold, scheduler,
+                                                      early_stopping
+```
+
+Rules:
+- `batch_size` has exactly one authoritative location: `training.batch_size`.
+- `loader.pin_memory` and `loader.drop_last` are documented but NOT read; they record
+  the `build_dataloader` defaults, which resolve to the same values on this machine.
+- `data.image_size`, `data.channels`, `data.image_extension` are provenance, not
+  settings; the pipeline takes them from constants in `src/utils.py`. The whole `data`
+  block is copied into the checkpoint so a saved run records the data it saw.
+- `augmentation` documents the D4 policy; `build_train_transform` currently uses its own
+  defaults, which match.
+- CLI flags override individual values for smoke tests. Whatever was actually used is
+  recorded inside the checkpoint and the summary JSON.
+- The file describes ONE experiment at a time. History lives in git and in each run's
+  committed artifacts.
+
+## 5. Data flow: raw TIFF → metrics
+
+```
+train/<id>.tif  (96x96 RGB uint8)
+   │  PIL.Image.open + .convert("RGB")          [dataset.HistopathologyDataset.__getitem__]
+   ▼
+PIL.Image
+   │  ToTensor: np.array -> permute(2,0,1) -> float32 / 255.0
+   ▼
+Tensor [3,96,96] in [0,1]
+   │  train only: RandomHorizontalFlip(0.5) -> RandomVerticalFlip(0.5) -> RandomRotation90
+   ▼
+Tensor [3,96,96]  (lossless permutation; shape and pixel-sum preserved)
+   │  Normalize((0.485,0.456,0.406),(0.229,0.224,0.225))
+   ▼
+Tensor [3,96,96] normalised     +    label Tensor [1] float32
+   │  DataLoader collate (batch_size 64, num_workers 4)
+   ▼
+images [64,3,96,96]  targets [64,1]
+   │  .to(device, non_blocking=True)
+   ▼
+BaselineCNN.forward
+   │  features (3 ConvBlocks) -> [64,128,12,12]
+   │  AdaptiveAvgPool2d(1)    -> [64,128,1,1]
+   │  flatten -> Dropout(0.2) -> Linear(128,1)
+   ▼
+logits [64,1]  (raw)
+   ├─ training:   BCEWithLogitsLoss(logits, targets) -> backward -> AdamW.step()
+   └─ validation: torch.sigmoid(logits) -> y_prob [N]
+                     │
+                     ▼
+              compute_binary_metrics(y_true, y_prob, threshold=0.5)
+                     ▼
+              BinaryMetrics -> history CSV row, summary JSON, checkpoint["metrics"]
+```
+
+## 6. Training pipeline (`scripts/train_baseline.py`)
+
+1. Resolve paths; `require_dataset()`, `require_split()`.
+2. Load config; resolve `tag` from `--tag` or `experiment.name`.
+3. Construct `EarlyStopping` if `training.early_stopping.enabled`.
+4. `set_seed(seed)` → `cudnn.benchmark = True`.
+5. `resolve_device(training.device)`.
+6. Load split CSVs; optional `stratified_subsample` for `--limit-*` (smoke only).
+7. Build train/val Datasets and DataLoaders (train shuffled with a seeded generator).
+8. Build model from `config["model"]`; build `AdamW`; build scheduler via
+   `build_scheduler(optimizer, scheduler_cfg, epochs)`.
+9. Refuse to overwrite an existing checkpoint for the same tag unless `--force`.
+10. Assemble `run_config` — tag, experiment, hyperparameters, scheduler and early-stopping
+    blocks, model kwargs, data block, sample counts, parameter count, device, and a
+    `determinism` block recording the live cuDNN flags.
+11. Epoch loop, for `epoch` in `1..epochs`:
+    a. Sample `epoch_lr` from `optimizer.param_groups[0]["lr"]` BEFORE any step — this is
+       the rate the epoch is actually trained at.
+    b. `train_one_epoch` → `validate_one_epoch` → `compute_binary_metrics`.
+    c. `improved = early_stopping.update(roc_auc, epoch)` (or a direct comparison when
+       early stopping is disabled).
+    d. Append the history row; rewrite the CSV every epoch so a crash still leaves data.
+    e. If improved: `save_checkpoint(...)` including the scheduler.
+    f. Report peak reserved VRAM.
+    g. `scheduler.step()` — AFTER validation, so the recorded rate is the one just used.
+    h. Break if `early_stopping.should_stop`.
+12. Write `<tag>_summary.json` with best metric, epochs run vs allowed, `stopped_early`,
+    early-stopping state, full config, and the complete history.
+
+Scheduler stepping convention: once per epoch, after that epoch's validation pass.
+`optimizer.step()` always precedes `scheduler.step()`; torch warns otherwise, and the
+smoke test asserts the training subprocess emits no such warning.
+
+`--epochs` bounds the loop but does NOT retarget `t_max`, so a short run traverses the
+opening steps of the real schedule rather than a compressed imitation.
+
+### History CSV schema
+`epoch, train_loss, val_loss, val_roc_auc, val_accuracy, val_precision, val_recall,
+val_f1, learning_rate, train_seconds, val_seconds, val_tn, val_fp, val_fn, val_tp,
+epochs_without_improvement`
+
+`epochs_without_improvement` was added for the converged-baseline experiment; the
+committed `baseline_cnn_history.csv` predates it and has 15 columns.
+
+## 7. Evaluation pipeline (`scripts/evaluate_baseline.py`)
+
+1. Load the checkpoint (`weights_only=True`); read `config` from inside it, not from YAML.
+2. `set_seed(checkpoint["seed"])`; resolve device; read threshold, batch size, and
+   worker count from the checkpoint's recorded config.
+3. Rebuild the architecture from the recorded arguments; `load_state_dict(strict=True)`.
+4. Build the validation Dataset with `build_val_transform` and an unshuffled DataLoader.
+5. Run inference inside `deterministic_cudnn()` — a context manager that saves both cuDNN
+   flags, sets `deterministic=True` / `benchmark=False`, and restores them in a `finally`.
+   These flags are process-wide, so restoring matters.
+6. Compute metrics; print the confusion matrix, predicted vs actual positive rate, and
+   the probability range.
+7. Write `<tag>_evaluation.json` including `"cudnn_deterministic": true`.
+
+Helper `display_path(path, root)` renders a path relative to the repo root, falling back
+to absolute when it lies outside — `Path.relative_to` raises on relative or external
+paths, which was a real defect fixed during the hygiene phase.
+
+The Kaggle test set is never touched: it ships without labels.
+
+## 8. Checkpoint pipeline
+
+Written only when validation ROC-AUC sets a new record. Payload:
+
+| Key | Content |
+|---|---|
+| `model_state_dict` | Weights |
+| `optimizer_state_dict` | AdamW state |
+| `scheduler_state_dict` | Scheduler state, or `None` |
+| `epoch` | Epoch that produced it |
+| `val_roc_auc` | Selection metric at that epoch |
+| `config` | Full `run_config`, incl. `determinism` and `model_kwargs` |
+| `seed` | 42 |
+| `model_class` | `type(model).__name__` |
+| `torch_version` | `str(torch.__version__)` |
+| `experiment` | Tag (via `extra`) |
+| `model_kwargs` | Explicit rebuild kwargs (via `extra`) |
+| `metrics` | Full `BinaryMetrics.to_dict()` (via `extra`) |
+| `learning_rate` | Rate used that epoch (via `extra`) |
+| `early_stopping_state` | Patience, best, best_epoch, bad epochs (via `extra`) |
+
+A pickled `nn.Module` is never stored: it embeds the defining module path, so it breaks
+when a class moves, and it executes arbitrary code on load.
+
+## 9. Metrics and outputs structure
+
+Per experiment `<tag>`:
+- `outputs/checkpoints/<tag>_best.pt` — ignored by git
+- `outputs/metrics/<tag>_history.csv` — per-epoch, rewritten each epoch
+- `outputs/metrics/<tag>_summary.json` — best metric, config, full history
+- `outputs/metrics/<tag>_evaluation.json` — deterministic re-evaluation of the checkpoint
+- `outputs/figures/*.png` — committed
+
+`.gitignore` excludes `outputs/**`, then re-includes `outputs/figures/`,
+`outputs/figures/**`, `outputs/metrics/`, `outputs/metrics/**`, `outputs/logs/`,
+`outputs/submissions/`, and `outputs/**/.gitkeep`. Both a directory and its contents must
+be re-included, because git cannot un-ignore a file whose parent is still excluded.
+`outputs/checkpoints/` is deliberately absent from that list.
+
+## 10. Module dependency graph
+
+```
+utils.py        (no internal deps)
+   ├── dataset.py   -> utils (IMAGE_EXTENSION)
+   ├── split.py     (numpy/pandas only)
+   ├── transforms.py(numpy/torch/PIL only)
+   ├── model.py     (torch only)
+   ├── metrics.py   (sklearn only)
+   └── trainer.py   (torch/numpy only)
+
+scripts/train_baseline.py            -> dataset, metrics, model, split, trainer,
+                                        transforms, utils
+scripts/evaluate_baseline.py         -> dataset, metrics, model, split, trainer,
+                                        transforms, utils
+scripts/verify_data_pipeline.py      -> split, utils (+ dataset, transforms lazily)
+scripts/verify_model.py              -> model, utils
+scripts/verify_converged_training.py -> model, trainer, utils (+ subprocess to
+                                        train_baseline.py)
+scripts/make_split.py                -> split, utils
+```
+
+No module in `src/` imports from `scripts/`. No circular dependencies.
+`src/trainer.py` does not import `src/model.py`, so the loop primitives work with any
+`nn.Module`.
+
+## 11. Training infrastructure
+
+Sections 6 and 8 describe the pipeline in order of execution. This section describes the
+division of responsibility behind it, which is what keeps the single training entry point
+usable across experiments.
+
+### Trainer responsibilities
+
+`src/trainer.py` provides loop primitives and checkpoint I/O, and holds **no experiment
+policy**. It contains:
+
+| Responsibility | Owned by | Notes |
+|---|---|---|
+| One training pass | `train_one_epoch` | Sample-weighted mean loss, so a smaller trailing batch does not skew it. Returns `{loss, n_samples, seconds}`. |
+| One validation pass | `validate_one_epoch` | `@torch.no_grad()`. Applies `torch.sigmoid` once and returns `y_true`/`y_prob`, so the caller computes any metric without a second pass. |
+| Device resolution | `resolve_device` | Falls back to CPU when CUDA is absent; raises when CUDA was explicitly requested and is unavailable. |
+| Stop-condition bookkeeping | `EarlyStopping` | Counts epochs since the last record and answers when asked. Never touches the loop. |
+| Checkpoint write / read | `save_checkpoint`, `load_checkpoint` | `state_dict`s and plain data only. |
+
+Deliberately **not** in `trainer.py`: the learning-rate schedule, class weighting, and
+mixed precision. The schedule belongs to an experiment's definition, and the other two
+would change what a metric means, so neither arrives without an experiment behind it.
+`trainer.py` does not import `src/model.py`, so the primitives work with any `nn.Module`.
+
+Orchestration — config loading, seeding, dataset construction, the epoch loop, artifact
+naming — lives in `scripts/train_baseline.py`.
+
+### Scheduler integration
+
+`build_scheduler(optimizer, scheduler_cfg, epochs)` lives in `scripts/train_baseline.py`,
+not in `src/`:
+
+- Returns `None` when the config block is absent or its `name` is `none`, `constant`, or
+  empty. That is the constant-rate path the baseline ran.
+- Builds `torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=t_max,
+  eta_min=eta_min)` for `name: cosine_annealing`.
+- **Any other name raises `ValueError`.** Silently falling back to a constant rate would
+  quietly turn a scheduled experiment into a rerun of the baseline.
+- `t_max` defaults to `epochs` and is read from the config when present. A mismatch
+  between `t_max` and `epochs` prints a `NOTE` and continues: a smoke run legitimately
+  stops early while keeping the real schedule, but a full run with a mismatched `t_max` is
+  almost always a mistake.
+
+Stepping convention, enforced by the loop in `train_baseline.py`:
+
+1. `epoch_lr = optimizer.param_groups[0]["lr"]` is sampled **before** the first optimizer
+   step of the epoch. This is the rate the epoch is actually trained at, and it is what
+   lands in the history CSV and the checkpoint.
+2. Train, validate, compute metrics, write history, maybe checkpoint.
+3. `scheduler.step()` — once per epoch, **after** that epoch's validation pass.
+4. Break if early stopping says so.
+
+`optimizer.step()` therefore always precedes `scheduler.step()`; torch warns otherwise, and
+`scripts/verify_converged_training.py` asserts the training subprocess emits no such
+warning on stderr.
+
+`--epochs` bounds the loop but does **not** retarget `t_max`, so a short run traverses the
+opening steps of the real schedule rather than a compressed imitation of it.
+
+### Checkpoint lifecycle
+
+1. **Guard.** Before the loop, if `outputs/checkpoints/<tag>_best.pt` already exists and
+   `--force` was not passed, the script prints a refusal and returns exit code 1. A
+   finished experiment's artifacts are evidence; overwriting them by rerunning with a
+   stale tag would destroy the comparison this project exists to make.
+2. **Write condition.** A checkpoint is written **only** on an epoch that sets a new best
+   validation ROC-AUC — the same test early stopping uses.
+3. **Overwrite semantics.** Each new best overwrites `<tag>_best.pt` in place. Only one
+   file per experiment survives, and it always holds the best epoch. Different experiments
+   never collide, because `<tag>` comes from `experiment.name`.
+4. **Contents.** Section 14.
+5. **Read path.** `load_checkpoint` with `weights_only=True`; `evaluate_baseline.py`
+   rebuilds the architecture from the recorded kwargs and loads `strict=True`.
+
+Checkpoints are never committed. `.gitignore` excludes `outputs/checkpoints/` deliberately,
+and the policy must scale to large ResNet checkpoints.
+
+### History CSV lifecycle
+
+`outputs/metrics/<tag>_history.csv`, 16 columns, schema in section 6.
+
+- One row is appended in memory per epoch, and the **entire file is rewritten from
+  scratch after every epoch**. A crashed or interrupted run therefore still leaves a
+  complete, valid CSV for every epoch that finished.
+- Float metrics are rounded to 6 decimal places for readability; `learning_rate` is
+  written unrounded, and `train_seconds`/`val_seconds` to 2 places. The unrounded
+  authoritative values live in the summary JSON and the checkpoint.
+- `epochs_without_improvement` records the patience counter each epoch, so the stopping
+  decision is auditable after the fact rather than only visible in the console log. It is
+  `0` for every epoch when early stopping is disabled.
+- The committed `baseline_cnn_history.csv` predates this column and has 15 columns.
+- At the end of the run, `<tag>_summary.json` is written once with `best_val_roc_auc`,
+  `best_epoch`, `epochs_run`, `epochs_allowed`, `stopped_early`, `early_stopping_state`,
+  `total_seconds`, the full `run_config`, and the complete history.
+
+## 12. Early stopping
+
+Implemented by `EarlyStopping` in `src/trainer.py`. Contract, as built:
+
+| Property | Value |
+|---|---|
+| Monitored quantity | **validation ROC-AUC**, passed in by the caller as `metrics.roc_auc` |
+| Direction | **max** — higher is better, hard-coded |
+| `patience` | **7** for the current experiment, from `training.early_stopping.patience` |
+| Improvement test | **`value > self.best`** — strict, no tolerance |
+| `min_delta` | **not implemented; the constructor accepts `patience` only** |
+| NaN handling | NaN compares False against everything, so it counts as a bad epoch |
+| Stop condition | `num_bad_epochs >= patience` |
+| Reset | `num_bad_epochs` returns to 0 on any new best |
+| Validation | `patience < 1` raises `ValueError` |
+| State | `state()` returns `{patience, best, best_epoch, num_bad_epochs}` — plain data, safe inside a `weights_only` checkpoint |
+
+`train_baseline.py` constructs it as `EarlyStopping(int(early_cfg["patience"]))` when
+`training.early_stopping.enabled` is true, and passes `None` otherwise. The config's
+`monitor` and `mode` keys are **declarative provenance, not switches**: the class
+hard-codes higher-is-better and the script decides what to feed it. They record intent so
+a reader of a saved run knows what was monitored.
+
+### Checkpoint policy
+
+The stopping test and the checkpoint test are **the same expression**:
+
+```python
+improved = (
+    early_stopping.update(metrics.roc_auc, epoch)
+    if early_stopping is not None
+    else metrics.roc_auc > best_auc
+)
+if improved:
+    save_checkpoint(...)
+```
+
+`EarlyStopping.update` returns True exactly when it records a new best, and that same
+boolean gates the checkpoint write. Consequences, all of them intentional:
+
+- Stopping and model selection can never disagree about what counts as progress.
+- The run always ends holding the weights that produced `best`, so an early exit never
+  discards a better model.
+- Early stopping cannot change **which** weights are kept — only how many epochs are
+  spent. That is what makes it safe to add mid-project without confounding model
+  selection.
+- With early stopping disabled the loop falls back to a direct `>` comparison against
+  `best_auc`, which is the identical criterion. The baseline and the converged run
+  therefore select checkpoints the same way.
+
+### Proposed (Not Implemented): `min_delta = 1e-5`
+
+**Status: discussed, NOT implemented, NOT part of Experiment 2.** No `min_delta` exists in
+`src/trainer.py` or `configs/config.yaml`. This subsection records the proposal so it is
+not lost; it does not describe current behaviour.
+
+Why it was raised: with `cudnn.benchmark=True` the cuDNN autotuner picks a convolution
+algorithm by timing, and mathematically equivalent algorithms disagree in the last few
+floating-point digits. On the baseline checkpoint over the 44,005-patch validation split
+that disagreement was **measured at about 3e-6 ROC-AUC**. An "improvement" of that size is
+numerical jitter, not learning, yet under a strict `>` test it resets the patience counter
+and can buy the run seven more epochs on a model that has actually stopped improving. A
+`min_delta` of **1e-5** sits roughly three times above the measured noise floor while
+staying far below any epoch-to-epoch gain worth keeping.
+
+Why it was deferred rather than built:
+
+1. It would **decouple the stopping test from the checkpoint test**. A gain larger than 0
+   but smaller than `min_delta` would still be the best model seen, so either the
+   checkpoint criterion moves with it — changing model selection, which is a much larger
+   decision — or the two criteria diverge and the guarantee documented above is lost.
+2. Introducing it now would change the protocol in the middle of a controlled comparison
+   against Experiment 1, which ran with no early stopping at all.
+3. The right threshold should be chosen against measured epoch-to-epoch ROC-AUC deltas
+   from a converged 30-epoch run. Those deltas do not exist yet.
+
+Decision point: re-evaluate after Experiment 2 produces its history CSV. Tracked in
+`docs/ROADMAP.md`.
+
+## 13. Determinism policy
+
+Training and evaluation run under deliberately **different** cuDNN settings. The split is
+the single most important reproducibility decision in the repository.
+
+| Phase | Flags | Set by |
+|---|---|---|
+| **Training** | `cudnn.benchmark = True`, `cudnn.deterministic` left False | `src.utils.set_seed(seed)` — the default `deterministic=False` path |
+| **Evaluation** | `cudnn.deterministic = True`, `cudnn.benchmark = False` | `deterministic_cudnn()` in `scripts/evaluate_baseline.py` |
+
+Common to both: seed **42** for `random`, `numpy`, `PYTHONHASHSEED`, torch CPU, and all
+CUDA devices. `set_seed(..., deterministic=True)` additionally calls
+`torch.use_deterministic_algorithms(True, warn_only=True)`; training does not use that
+path.
+
+### Why the separation exists
+
+`cudnn.benchmark=True` lets the autotuner time several convolution algorithms for each
+layer shape and keep the fastest. That is worth real wall-clock time across a full
+training run — the baseline's 10 epochs took 13.82 minutes and the converged run is
+budgeted at roughly 41. The price is that the winning algorithm depends on how loaded the
+machine happened to be when the timing ran.
+
+The cost of that price was **measured**, not assumed, on the committed baseline checkpoint
+over the 44,005-patch validation split:
+
+| Regime | ROC-AUC | tn | fp | fn | tp |
+|---|---|---|---|---|---|
+| `cudnn.deterministic=True` | 0.979271927 | 25,701 | 481 | 2,868 | 14,955 |
+| `cudnn.benchmark=True`, alternative algorithm | 0.979268938 | 25,701 | 481 | 2,872 | 14,951 |
+
+A gap of 3e-6 in ROC-AUC and 4 of 44,005 samples (0.009%), caused by 12 patches sitting
+within 0.001 of the 0.5 threshold and **zero** within 0.0001. Within a single process,
+repeated passes are bitwise identical (max |Δp| = 0.000e+00 over three passes in each
+regime); across processes the result can land in either regime.
+
+The resolution follows from what each phase is for:
+
+- **Training** consumes the metric only to rank epochs. A 3e-6 wobble cannot change which
+  epoch wins, so training keeps the speed.
+- **Evaluation** produces the numbers that go into the README, the experiment log, and the
+  presentation. A confusion matrix that shifts by 4 samples between runs of the same
+  command is not reportable. Evaluation is cheap and runs once, so it gives up the
+  autotuner. Verified byte-identical across three separate processes.
+
+`deterministic_cudnn()` is a context manager that **saves both flags, sets them, and
+restores them in a `finally`**, because these flags are process-wide and leaving them
+mutated would silently change whatever runs next in the same interpreter.
+
+Every run records the live flags: `run_config["determinism"]` stores `cudnn_benchmark` and
+`cudnn_deterministic` as read from `torch.backends.cudnn` at assembly time, and
+`<tag>_evaluation.json` records `"cudnn_deterministic": true`. A reader can therefore tell
+from the artifact alone whether a number is the bitwise-reproducible one.
+
+Honest limitation: because training keeps `benchmark=True`, **a re-run of the same
+training command will not be bitwise identical.** Model selection is unaffected; the
+claim being made is reproducibility of *reported* metrics from a *fixed* checkpoint, not
+bitwise reproducibility of training.
+
+## 14. Checkpoint contents
+
+Written by `save_checkpoint` in `src/trainer.py`. Section 8 lists the payload; this section
+records why each group of keys is there and what guarantees they support.
+
+### Weights and optimiser state
+
+`model_state_dict`, `optimizer_state_dict` (AdamW). A pickled `nn.Module` is never stored:
+it embeds the defining module path, so it breaks the moment a class moves or is renamed,
+and it executes arbitrary code on load.
+
+### Scheduler state
+
+`scheduler_state_dict` — `scheduler.state_dict()`, or **`None` when the run had no
+scheduler**. The key is **always present**, so a reader never has to guess whether it is
+missing because the run predates schedulers or because the run genuinely had none.
+Verified to round-trip under `weights_only=True`.
+
+### Configuration snapshot
+
+`config` holds the entire `run_config` assembled at step 10 of the training pipeline: tag,
+experiment name, epochs, batch size, num_workers, seed, threshold, learning rate, weight
+decay, optimizer and loss names, the `scheduler` block (or `None`), the `early_stopping`
+block (or `None`), the `model` block, `model_kwargs`, the whole `data` block, train and
+validation sample counts, `trainable_parameters`, and `device`.
+
+This is what makes a checkpoint self-describing. `evaluate_baseline.py` reads threshold,
+batch size, worker count, normalisation, and architecture **from inside the checkpoint,
+never from `configs/config.yaml`**, so re-evaluating an old run is not affected by the
+config having moved on to the next experiment. `configs/config.yaml` describes one
+experiment at a time; the checkpoint is the archive.
+
+### Experiment metadata
+
+`epoch` (the epoch that produced these weights), `val_roc_auc` (the selection metric at
+that epoch), `seed`, `model_class` (`type(model).__name__`), `experiment` (the tag),
+`model_kwargs` (explicit rebuild arguments), `metrics` (the full
+`BinaryMetrics.to_dict()`), `learning_rate` (the rate that epoch was trained at), and
+`early_stopping_state` (patience, best, best_epoch, num_bad_epochs — or `None`).
+
+`model_kwargs` exists so a reader can reconstruct the architecture without parsing the
+config block, which is what `strict=True` loading depends on.
+
+### Determinism metadata
+
+`torch_version`, stored as **`str(torch.__version__)`**. This matters: `torch.__version__`
+is a `TorchVersion` instance, and storing it raw would force every future load to use
+`weights_only=False`. The cuDNN flags live inside `config["determinism"]`.
+
+### `weights_only=True` compatibility
+
+Every value in the payload is a tensor or a plain Python type — no custom classes, no
+`TorchVersion`, no numpy scalars, no `Path` objects. `load_checkpoint` therefore uses
+`torch.load(..., weights_only=True)`, which restricts unpickling to safe types, and
+`load_state_dict(..., strict=True)` refuses silently mismatched architectures.
+
+Both constraints are project rules, not conveniences, and they are actively tested: the
+smoke test asserts a full round trip, and the baseline checkpoint reloads with 0 missing
+and 0 unexpected keys at 93,601 parameters.
