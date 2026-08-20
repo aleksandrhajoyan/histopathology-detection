@@ -1,0 +1,62 @@
+# Datasets (Kaggle competition data lives at the repo root, do not commit)
+data/*
+!data/README.md
+train/
+test/
+train_labels.csv
+sample_submission.csv
+*.tif
+*.tiff
+*.zip
+*.h5
+*.parquet
+
+# Model checkpoints
+models/*
+!models/.gitkeep
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+
+# Outputs (keep the directory skeleton, ignore generated artifacts)
+outputs/**
+!outputs/figures/
+!outputs/logs/
+!outputs/submissions/
+!outputs/**/.gitkeep
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.python-version
+.conda/
+
+# Jupyter
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/
+
+# Environment / secrets
+.env
+kaggle.json
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

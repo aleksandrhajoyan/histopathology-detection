@@ -1,0 +1,64 @@
+# Configuration placeholders for the histopathologic cancer detection project.
+# Values are defaults/stubs only, no logic reads this file yet.
+
+seed: 42
+
+paths:
+  root: .
+  train_images: train
+  test_images: test
+  train_labels: train_labels.csv
+  sample_submission: sample_submission.csv
+  data_dir: data
+  models_dir: models
+  outputs_dir: outputs
+  figures_dir: outputs/figures
+  logs_dir: outputs/logs
+  submissions_dir: outputs/submissions
+
+dataset:
+  image_size: 96
+  image_extension: .tif
+  center_crop: 32
+  num_classes: 2
+  val_split: 0.1
+  n_folds: 5
+  stratify: true
+  num_workers: 4
+  pin_memory: true
+
+model:
+  name: resnet18
+  pretrained: true
+  in_channels: 3
+  num_classes: 1
+  dropout: 0.0
+  freeze_backbone: false
+
+training:
+  epochs: 10
+  batch_size: 64
+  optimizer: adam
+  learning_rate: 0.001
+  weight_decay: 0.0
+  scheduler: cosine
+  loss: bce_with_logits
+  mixed_precision: true
+  grad_clip: null
+  early_stopping_patience: 3
+  monitor_metric: auc
+  device: cuda
+
+augmentation:
+  train:
+    horizontal_flip: 0.5
+    vertical_flip: 0.5
+    rotate90: 0.5
+    color_jitter: 0.0
+    normalize:
+      mean: [0.485, 0.456, 0.406]
+      std: [0.229, 0.224, 0.225]
+  val:
+    normalize:
+      mean: [0.485, 0.456, 0.406]
+      std: [0.229, 0.224, 0.225]
