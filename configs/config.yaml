@@ -1,64 +1,79 @@
-# Configuration placeholders for the histopathologic cancer detection project.
-# Values are defaults/stubs only, no logic reads this file yet.
+# Configuration for the histopathologic cancer detection project.
+#
+# Read at runtime by src.utils.load_config; scripts/train_baseline.py takes its
+# hyperparameters from here, so this file is the source of truth for the experiment.
+# Command-line flags may override individual values for smoke tests, and whatever was
+# actually used is recorded inside the saved checkpoint.
 
-seed: 42
+# Paths are not configured here. src/utils.ProjectPaths derives every location from the
+# repository root, which it finds at runtime by searching upward for pyproject.toml, and
+# nothing reads a "paths" section from this file. A block here would look authoritative
+# while having no effect.
 
-paths:
-  root: .
-  train_images: train
-  test_images: test
-  train_labels: train_labels.csv
-  sample_submission: sample_submission.csv
-  data_dir: data
-  models_dir: models
-  outputs_dir: outputs
-  figures_dir: outputs/figures
-  logs_dir: outputs/logs
-  submissions_dir: outputs/submissions
-
-dataset:
+data:
+  # Native patch resolution. Not cropped to the 32x32 label region and not upscaled to
+  # 224x224: Phase 1 measured class signal spread across the whole patch.
+  # These three are provenance rather than settings: the pipeline takes them from the
+  # constants in src/utils.py, and train_baseline.py copies this whole block into the
+  # checkpoint so a saved run records the data it was trained on.
   image_size: 96
+  channels: 3
   image_extension: .tif
-  center_crop: 32
-  num_classes: 2
-  val_split: 0.1
-  n_folds: 5
-  stratify: true
-  num_workers: 4
-  pin_memory: true
 
-model:
-  name: resnet18
-  pretrained: true
-  in_channels: 3
-  num_classes: 1
-  dropout: 0.0
-  freeze_backbone: false
+  # Stratified hold-out. Fixed so every experiment scores against the same images.
+  validation_fraction: 0.20
+  seed: 42
 
-training:
-  epochs: 10
-  batch_size: 64
-  optimizer: adam
-  learning_rate: 0.001
-  weight_decay: 0.0
-  scheduler: cosine
-  loss: bce_with_logits
-  mixed_precision: true
-  grad_clip: null
-  early_stopping_patience: 3
-  monitor_metric: auc
-  device: cuda
+  # Preset name resolved by src/transforms.resolve_normalization.
+  # "imagenet" matches the pretraining distribution of the planned backbone;
+  # "unit" leaves tensors in [0, 1] for a from-scratch CNN.
+  normalization: imagenet
 
 augmentation:
+  # Lossless dihedral-group (D4) symmetry only. Colour, blur, and crop augmentations are
+  # withheld pending controlled experiments.
   train:
-    horizontal_flip: 0.5
-    vertical_flip: 0.5
-    rotate90: 0.5
-    color_jitter: 0.0
-    normalize:
-      mean: [0.485, 0.456, 0.406]
-      std: [0.229, 0.224, 0.225]
-  val:
-    normalize:
-      mean: [0.485, 0.456, 0.406]
-      std: [0.229, 0.224, 0.225]
+    horizontal_flip_p: 0.5
+    vertical_flip_p: 0.5
+    rotate90: true
+  validation:
+    # Deterministic by design: a metric must be a property of the model alone.
+    enabled: false
+
+loader:
+  # Conservative defaults for 16 GB RAM on Windows, where workers are spawned rather
+  # than forked. Batch size lives under training: below, so there is one source of truth
+  # for it.
+  num_workers: 4
+  persistent_workers: false
+  # Documented for the record, but currently NOT read: train_baseline.py leaves both at
+  # build_dataloader's defaults, which resolve to exactly these values on this machine
+  # (pin_memory follows torch.cuda.is_available(), drop_last defaults to False).
+  pin_memory: true
+  drop_last: false
+
+model:
+  name: baseline_cnn
+  dropout: 0.2
+  in_channels: 3
+  num_classes: 1
+
+training:
+  # Baseline reference experiment. Deliberately minimal: no scheduler, no class weights,
+  # no early stopping, no pretrained weights. Every one of those would change what the
+  # resulting number means as a point of comparison.
+  epochs: 10
+  # The single source of truth for batch size. Measured at 756 MiB peak reserved VRAM
+  # during the full baseline run, 9.3% of the RTX 5060 Laptop's 7.96 GiB.
+  batch_size: 64
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  optimizer: adamw
+  loss: bce_with_logits
+  seed: 42
+  device: auto
+  # Metric used to select the best checkpoint. Threshold-free, so it is unaffected by
+  # the class imbalance and by where the decision boundary happens to sit.
+  monitor_metric: val_roc_auc
+  # Decision threshold for accuracy / precision / recall / F1 only.
+  threshold: 0.5

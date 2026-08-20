@@ -1,0 +1,30 @@
+{
+  "seed": 42,
+  "validation_fraction": 0.2,
+  "total_samples": 220025,
+  "train_samples": 176020,
+  "validation_samples": 44005,
+  "train_class_counts": {
+    "0": 104726,
+    "1": 71294
+  },
+  "validation_class_counts": {
+    "0": 26182,
+    "1": 17823
+  },
+  "train_class_percentages": {
+    "0": 59.4966,
+    "1": 40.5034
+  },
+  "validation_class_percentages": {
+    "0": 59.4978,
+    "1": 40.5022
+  },
+  "stratified": true,
+  "created_utc": "2026-08-20T18:06:41+00:00",
+  "procedure": "sort by id; per class, permute positional indices with np.random.default_rng([seed, class]); take round(n_class * validation_fraction) as validation; re-sort each side by id",
+  "numpy_version": "2.5.2",
+  "pandas_version": "3.0.5",
+  "source_file": "train_labels.csv",
+  "source_sha256": "25d2b938a298e274280e1cc07ab11683df9fb9ad2dfe8ad6deceb3123b3748a4"
+}

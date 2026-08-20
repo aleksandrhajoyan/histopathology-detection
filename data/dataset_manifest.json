@@ -1,0 +1,12 @@
+{
+  "train_labels_sha256": "25d2b938a298e274280e1cc07ab11683df9fb9ad2dfe8ad6deceb3123b3748a4",
+  "sample_submission_sha256": "85c099c93a1161232d9d846e768a27a077b33a879bcc2b08c417af07dfb7f9dd",
+  "train_dir": {
+    "file_count": 220025,
+    "total_bytes": 6146398375
+  },
+  "test_dir": {
+    "file_count": 57458,
+    "total_bytes": 1605089230
+  }
+}

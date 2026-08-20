@@ -1,1 +1,41 @@
+# Phase 1 (EDA) + Phase 2 (PyTorch/CUDA) environment.
+#
+# Resolved, installed, and verified on Windows 11 / CPython 3.12.10 / AMD64
+# against an NVIDIA GeForce RTX 5060 Laptop GPU (Blackwell, sm_120, driver 577.13).
+#
+# Install into the local virtual environment:
+#   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+#
+# torch and torchvision are CUDA 12.8 builds. Those wheels are published only on the
+# official PyTorch index, never on PyPI, hence the extra index below. The exact
+# "+cu128" local version tags mean only that index can satisfy the pins, so pip cannot
+# silently substitute the CPU-only or differently-built wheels that PyPI serves.
+#
+# torchaudio is deliberately omitted: this is a vision-only project.
+--extra-index-url https://download.pytorch.org/whl/cu128
 
+# --- Deep learning (CUDA 12.8, Blackwell sm_120) ---
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+
+# --- Data handling and plotting ---
+numpy==2.5.2
+pandas==3.0.5
+matplotlib==3.11.1
+pillow==12.3.0
+
+# --- Metrics ---
+# scikit-learn supplies ROC-AUC and the confusion-matrix metrics. CPU-only, with no
+# CUDA components, so it cannot interact with the torch stack above.
+scikit-learn==1.9.0
+
+# --- Configuration ---
+# Already present as a transitive dependency of jupyter-events; now declared explicitly
+# because src/utils.py reads configs/config.yaml at runtime.
+pyyaml==6.0.3
+
+# --- Notebook authoring and execution ---
+jupyterlab==4.6.3
+ipykernel==7.3.0
+nbconvert==7.17.1
+nbformat==5.11.1

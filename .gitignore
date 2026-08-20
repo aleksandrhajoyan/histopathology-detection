@@ -1,6 +1,12 @@
 # Datasets (Kaggle competition data lives at the repo root, do not commit)
 data/*
 !data/README.md
+# Split provenance is small and worth versioning; the ID lists it describes are
+# byte-for-byte reproducible from the recorded seed, so they stay ignored.
+!data/split_metadata.json
+# Raw-data fingerprint (hashes and file counts) that verify_data_pipeline.py checks
+# against. Useless unless a fresh clone has it.
+!data/dataset_manifest.json
 train/
 test/
 train_labels.csv
@@ -11,21 +17,34 @@ sample_submission.csv
 *.h5
 *.parquet
 
-# Model checkpoints
-models/*
-!models/.gitkeep
+# Model weights, wherever they land. Checkpoints stay out of git entirely: they are
+# regenerable from the committed code, config, and split provenance, and this rule has to
+# keep working for backbones far larger than the baseline's 1.1 MB. Pretrained weights are
+# fetched by torchvision into its own hub cache, not vendored here.
 *.pt
 *.pth
 *.ckpt
 *.onnx
 *.safetensors
 
-# Outputs (keep the directory skeleton, ignore generated artifacts)
+# Outputs.
+#
+# Bulk artifacts (checkpoints, submission CSVs, logs) stay ignored: they are large and
+# regenerable. Metrics tables and figures are the opposite — small, and they are the
+# reported results of the project, so they are versioned.
+#
+# Git cannot re-include a file whose parent directory is still excluded, so each
+# directory is un-ignored before its contents.
 outputs/**
 !outputs/figures/
+!outputs/figures/**
+!outputs/metrics/
+!outputs/metrics/**
 !outputs/logs/
 !outputs/submissions/
 !outputs/**/.gitkeep
+# outputs/checkpoints/ is deliberately absent from the list above, so the outputs/**
+# rule keeps excluding it.
 
 # Python cache
 __pycache__/
