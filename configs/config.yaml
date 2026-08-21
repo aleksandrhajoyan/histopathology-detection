@@ -11,22 +11,13 @@
 # artifacts -- outputs/metrics/<name>_summary.json and the "config" block inside
 # outputs/checkpoints/<name>_best.pt -- plus this file's history in git.
 #
-# Current experiment: pretrained_resnet18.  STATUS: IMPLEMENTED, NOT YET TRAINED.
-#   Phase 5 / Experiment 4. Complete-system comparison against the project reference
-#   converged_baseline_cnn deterministic ROC-AUC 0.9876535381681399. Never compare
-#   against the under-trained 10-epoch baseline 0.97927192701084.
-#
-#   Scientific question: does this ImageNet-pretrained ResNet18 modelling system beat
-#   the converged from-scratch BaselineCNN on the fixed validation split?
-#   This CANNOT isolate pretraining, architecture, or learning rate. Those move
-#   together by design. Training-run variance is unknown. One seed is not a
-#   significance test. Protocol and decision rule: docs/ROADMAP.md Phase 5.
-#
-#   Changed versus Experiment 2: architecture (resnet18), initialisation
-#   (IMAGENET1K_V1), peak LR (1e-4), eta_min (1e-6), experiment.name, model.name.
-#   Held: split, native 96x96, ImageNet normalisation, D4 augmentation, AdamW,
-#   weight decay 1e-4, batch 64, seed 42, BCEWithLogitsLoss, cosine T_max=30,
-#   early stopping patience 7, FP32, no class weights, no AMP, unmodified stem.
+# Current experiment: pretrained_resnet18.  STATUS: COMPLETE.
+#   Phase 5 / Experiment 4. Canonical deterministic validation ROC-AUC
+#   0.9971155347841053 at epoch 27 of 30. Delta vs Experiment 2
+#   0.9876535381681399 is +0.009461996615965362. Decision: practical
+#   improvement. This system is the new project reference. System comparison:
+#   architecture, ImageNet initialisation, and LR moved together. Protocol:
+#   docs/ROADMAP.md Phase 5; record: docs/EXPERIMENT_LOG.md Experiment 4.
 
 experiment:
   # Artifact prefix and the identity of the run. Every output is named <name>_*, which is

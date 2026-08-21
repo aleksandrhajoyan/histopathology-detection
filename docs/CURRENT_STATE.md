@@ -7,15 +7,21 @@ re-deriving context. Every number here is measured or read directly from code an
 
 - **Branch:** `master`
 - **Remote:** none configured; nothing has ever been pushed.
+- **Phase 5 implementation:** `e67a841daad664d4e5d6458b531ab17f6f54cf19`
+  (`e67a841`) `Phase 5: Add ImageNet-pretrained ResNet18 training path`
+- **Phase 5 results and documentation:** committed by the revision that contains this file,
+  subject `Phase 5: Record pretrained ResNet18 results`. A file cannot record the hash of
+  the commit that introduces it; run `git log -1 --oneline` for its SHA. The three
+  `pretrained_resnet18_*` metrics files are tracked in that commit. The checkpoint
+  remains git-ignored.
 - **Phase 3 implementation commit:** `934afcd2819faaa37a33ba9a564fe010755b7520`
   (`934afcd`) `Phase 3: Add converged baseline training controls`
 - **Phase 3 results and documentation:** `d66e2f50bbdf13fdfd9dba7d945a589cc359e16f`
   (`d66e2f5`) `Phase 3: Record converged baseline results`
 - **Phase 4 preparation:** `b5d313c5d7e7315170985302d87f437fe861d9d0` (`b5d313c`)
   `Phase 4: Prepare dataset-specific normalization experiment`
-- **Phase 4 results and documentation:** committed by the revision that contains this file,
-  subject `Phase 4: Record dataset normalization results`. A file cannot record the hash of
-  the commit that introduces it; run `git log -1 --oneline` for its SHA. The three
+- **Phase 4 results and documentation:** `2f6c086cef8d8124a8f95dd9e80f6934844f5b3f`
+  (`2f6c086`) `Phase 4: Record dataset normalization results`. The three
   `dataset_normalized_baseline_cnn_*` metrics files are tracked in that commit. The
   checkpoint remains git-ignored.
 
@@ -87,9 +93,8 @@ The committed baseline is intact: `baseline_cnn_best.pt` still hashes to
 
 ## 2. Current phase
 
-**Phase 4 is COMPLETE and committed.** Next scientific phase is Phase 5 (transfer
-learning). Phase 3 remains complete and committed. The project reference remains
-**0.9876535381681399**.
+**Phase 4 is COMPLETE and committed.** **Phase 5 is COMPLETE.** The project reference is
+now **0.9971155347841053** (`pretrained_resnet18`, epoch 27).
 
 **Phase 3 — Converged Baseline. Status: COMPLETE and committed.**
 
@@ -120,37 +125,48 @@ learning). Phase 3 remains complete and committed. The project reference remains
 
 Canonical result: ROC-AUC **0.9876085411262334**, delta **−4.499704190652487e-05** vs
 Experiment 2. Decision: no practically meaningful difference. ImageNet retained. Project
-reference remains **0.9876535381681399**.
+reference remained **0.9876535381681399** after this experiment. Experiment 4 later
+superseded it.
+
+**Phase 5 — ImageNet-pretrained ResNet18. Status: COMPLETE.**
+
+| Stage | Status |
+|---|---|
+| Protocol locked (96x96, vanilla stem, IMAGENET1K_V1, full FT, AdamW 1e-4) | **COMPLETE** |
+| Registry + init/rebuild split | **COMPLETE** |
+| `configs/config.yaml` switched to `pretrained_resnet18` | **COMPLETE** |
+| Verification gates | **COMPLETE** — `scripts/verify_resnet18.py` exit 0 |
+| Full 30-epoch training | **COMPLETE** — exit 0, 30 of 30 epochs, best epoch 27 |
+| Deterministic evaluation | **COMPLETE** — byte-identical across two processes |
+| ResNet18 result | **0.9971155347841053** |
+| Commit | **DONE** — this revision, subject `Phase 5: Record pretrained ResNet18 results` |
 
 ## 3. Current best result
 
-**`converged_baseline_cnn`, epoch 30 — validation ROC-AUC 0.9876535381681399.**
+**`pretrained_resnet18`, epoch 27 — validation ROC-AUC 0.9971155347841053.**
 
-This remains the project reference. Experiment 3 (`dataset_normalized_baseline_cnn`)
-measured **0.9876085411262334**, a delta of **−4.499704190652487e-05**, which did not meet
-the +0.0010 practical improvement threshold. ImageNet normalisation is retained. The
-10-epoch `baseline_cnn` at 0.97927192701084 remains a valid record of the short protocol
-and is not the comparison target.
+This is the project reference. Experiment 2 (`converged_baseline_cnn`) measured
+**0.9876535381681399**. Experiment 4's continuous delta is **+0.009461996615965362**,
+which met the preregistered +0.0010 practical-improvement threshold. Adopted as the new
+reference. This is a system comparison: architecture, ImageNet initialisation, and LR
+moved together.
 
-| Metric | `baseline_cnn` (ep 9/10) | `converged_baseline_cnn` (ep 30/30) | `dataset_normalized_baseline_cnn` (ep 30/30) |
+| Metric | `baseline_cnn` (ep 9/10) | `converged_baseline_cnn` (ep 30/30) | `pretrained_resnet18` (ep 27/30) |
 |---|---|---|---|
-| Normalisation | ImageNet | ImageNet | `histopathology_train` |
-| ROC-AUC | 0.97927192701084 | **0.9876535381681399** | 0.9876085411262334 |
-| val_loss | 0.192590 | 0.136952 | 0.137834 |
-| Accuracy | 0.923895 | 0.950983 | 0.950506 |
-| Precision | 0.968839 | 0.955725 | 0.954031 |
-| Recall | 0.839084 | 0.921674 | 0.922235 |
-| F1 | 0.899305 | 0.938391 | 0.937864 |
-| Confusion (tn/fp/fn/tp) | 25,701 / 481 / 2,868 / 14,955 | 25,421 / 761 / 1,396 / 16,427 | 25,390 / 792 / 1,386 / 16,437 |
+| Normalisation | ImageNet | ImageNet | ImageNet |
+| ROC-AUC | 0.97927192701084 | 0.9876535381681399 | **0.9971155347841053** |
+| val_loss | 0.192590 | 0.136952 | 0.076872 |
+| Accuracy | 0.923895 | 0.950983 | 0.979957 |
+| Precision | 0.968839 | 0.955725 | 0.972974 |
+| Recall | 0.839084 | 0.921674 | 0.977669 |
+| F1 | 0.899305 | 0.938391 | 0.975316 |
+| Confusion (tn/fp/fn/tp) | 25,701 / 481 / 2,868 / 14,955 | 25,421 / 761 / 1,396 / 16,427 | 25,698 / 484 / 398 / 17,425 |
 
-Experiment 2 vs Experiment 1: absolute improvement +0.0083816111572999. Experiment 3 vs
-Experiment 2: delta −4.50e-5, middle band. All three are deterministic re-evaluations at
-threshold 0.5 on the same 44,005 validation patches.
+Experiment 4 vs Experiment 2: absolute improvement +0.009461996615965362. All figures are
+deterministic re-evaluations at threshold 0.5 on the same 44,005 validation patches.
 
-Experiment 2 run facts: 30 of 30, early stopping did not fire, best epoch final, 57.08 min,
-744 MiB. Experiment 3 run facts: 30 of 30, early stopping did not fire, best epoch final,
-66.36 min, 616 MiB. Runtime/VRAM differences are **not** attributed to normalisation.
-Full record in `docs/EXPERIMENT_LOG.md`.
+Experiment 4 run facts: 30 of 30, early stopping did not fire, best epoch 27, 73.62 min,
+1,688 MiB. Full record in `docs/EXPERIMENT_LOG.md`.
 
 ## 4. Experiment 2 artifacts
 
@@ -180,24 +196,49 @@ Checkpoint verification (measured): loads with `weights_only=True` and `strict=T
 `config.data.normalization` is `histopathology_train` and matches the train-normalization
 artifact, scheduler state present (`T_max=30`, `eta_min=1e-05`, `last_epoch=29`).
 
+## 4c. Experiment 4 artifacts
+
+| Path | Content | Git |
+|---|---|---|
+| `outputs/checkpoints/pretrained_resnet18_best.pt` | best-ROC-AUC weights, 134,264,305 bytes, SHA-256 `f388fdec7cfea69c05fd30b24b2164edb1a9d16cce1302776c3285a50f052dcf` | ignored by policy |
+| `outputs/metrics/pretrained_resnet18_history.csv` | 30 rows x 16 columns, SHA-256 `8d04d65e978fcb7e5ae2074c00b22ce44fe05d765155f851a1fde7ef0fca19e1` | to be committed |
+| `outputs/metrics/pretrained_resnet18_summary.json` | SHA-256 `a5eda5909440d64edfd0f54c283d4a20f9d8ccc1c0f251142ea91bac4e643839` | to be committed |
+| `outputs/metrics/pretrained_resnet18_evaluation.json` | canonical deterministic metrics, SHA-256 `2bc97976f852dd719b7ed3236e968951bb8c73d42bb69ddfef30adecf9429579` | to be committed |
+
+Checkpoint verification (measured): loads with `weights_only=True` and `strict=True`,
+0 missing and 0 unexpected keys, **11,177,025** trainable parameters, all weights finite,
+`model_kwargs` is `{num_classes: 1}`, `initialization.weights_name` is
+`ResNet18_Weights.IMAGENET1K_V1`, scheduler state present (`T_max=30`, `eta_min=1e-06`,
+`last_epoch=26`).
+
 ## 5. Protocol that produced the current best result
 
-Unchanged from the locked Phase 3 protocol, confirmed by reading the config block recorded
+Experiment 4 (`pretrained_resnet18`). Confirmed by reading the config block recorded
 inside the checkpoint:
 
-- `BaselineCNN`, **93,601** trainable parameters, single raw logit, no sigmoid module
+- torchvision `resnet18`, **11,177,025** trainable parameters, unmodified 7x7-stride-2
+  stem, `fc` replaced by `Linear(512, 1)`, single raw logit, no sigmoid module
 - Input **native 96x96** RGB; no crop to the central 32x32, no upscale to 224x224
-- `ToTensor` with a fixed /255 divisor; **ImageNet** normalisation
-- **D4** augmentation on train only (hflip 0.5, vflip 0.5, rot90); validation deterministic
-- **AdamW**, peak LR **1e-3**, weight decay **1e-4**, batch size **64**, seed **42**
-- **`BCEWithLogitsLoss`**, no class weights, no pretrained weights
-- **`CosineAnnealingLR`**, `T_max=30`, `eta_min=1e-5`, stepped once per epoch after
-  validation; max 30 epochs
-- **`EarlyStopping(patience=7)`** on validation ROC-AUC, mode max
-- Split **176,020 / 44,005**, stratified, seed 42
-- Selection metric validation ROC-AUC; threshold **0.5**, untuned, reporting only
-- Training `cudnn.benchmark=True`; evaluation inside `deterministic_cudnn()`
-- Kaggle test set never touched
+- Normalisation: **ImageNet** (matches `IMAGENET1K_V1`)
+- Train-time initialisation: `ResNet18_Weights.IMAGENET1K_V1` on the backbone; `fc`
+  randomly initialised
+- Train augmentations: D4 (RandomHorizontalFlip 0.5, RandomVerticalFlip 0.5, RandomRotation
+  90 degrees)
+- Validation: no augmentation, deterministic
+- Optimizer: AdamW, lr **1e-4**, weight decay 1e-4
+- Scheduler: CosineAnnealingLR, `T_max=30`, `eta_min=1e-6`, stepped once per epoch after
+  validation
+- Early stopping: patience 7 on `val_roc_auc`, max, strict `>`; **did not fire**
+- Loss: `BCEWithLogitsLoss`, no class weights
+- Batch size 64, 4 workers, seed 42, FP32, no AMP
+- Split: 176,020 / 44,005, seed 42, stratified, persisted
+- Selection metric: validation ROC-AUC
+- Threshold: 0.5 (untuned, reporting only)
+
+The previous project reference (`converged_baseline_cnn`) used `BaselineCNN` (93,601
+parameters), peak LR 1e-3, `eta_min=1e-5`, and no pretrained weights. Those differences
+are the system change; they are not isolated. Training used `cudnn.benchmark=True`;
+evaluation ran inside `deterministic_cudnn()`. The Kaggle test set was never touched.
 
 ## 6. EarlyStopping configuration (as implemented — unchanged by the experiment)
 
@@ -221,8 +262,9 @@ Why strict improvement: it is exactly the test the baseline already used to deci
 write a checkpoint, so stopping and model selection can never disagree about what counts as
 progress. The run always ends holding the weights that produced `best`.
 
-**Measured in Experiment 2 and Experiment 3: early stopping never fired.** Both runs used
-the full 30-epoch budget. Patience 7 therefore remains an **untested safety mechanism**.
+**Measured in Experiments 2, 3, and 4: early stopping never fired.** All three used the
+full 30-epoch budget. Experiment 4's worst streak was 3 (epochs 28-30) against patience 7.
+Patience 7 therefore remains an **untested safety mechanism**.
 
 ### Pending architectural improvement (PROPOSED, NOT IMPLEMENTED)
 
@@ -286,9 +328,21 @@ are not attributed to normalisation.
 
 ### NEXT ACTION
 
-Phase 4 is committed. Next scientific phase is Phase 5 (transfer learning). No training
-may start without explicit approval. The project reference remains
-**0.9876535381681399**.
+Phase 5 is complete. New project reference: **0.9971155347841053**. This is a
+**system-level** improvement, not an isolated pretraining or architecture effect.
+
+**Locked order. No new training experiments.**
+
+1. Error analysis on `pretrained_resnet18` (Phase 9): FP/FN and hardest examples,
+   confidence distributions, low-texture shortcut hypothesis, central 32x32 vs context,
+   reproducible per-sample prediction artifact.
+2. Grad-CAM (Phase 10) after error analysis.
+3. Threshold tuning (Phase 8) only after a clinical objective / error-cost is chosen.
+4. **ResNet34 is deferred.** Experiment 4 already produced a large system gain. The
+   epoch-27 plateau does not prove a capacity limit. Extra depth is currently less
+   informative than error analysis.
+
+No training may start without approval. The Kaggle test set remains unused.
 
 ## 8. Runtime surprise (MEASURED FACT + UNVERIFIED HYPOTHESIS)
 
@@ -412,16 +466,41 @@ Tag `smoke_dataset_normalized`, 3 epochs on 4,000 train / 2,000 validation image
 Its ROC-AUC (0.907073 on 2,000 images over 3 epochs) is **plumbing evidence, not a
 result**, and must never be quoted as a Phase 4 measurement.
 
+### Phase 5 verification (implemented protocol, no full training)
+
+`scripts/verify_model.py` exit 0 (baseline unchanged: 93,601 parameters).
+`scripts/verify_resnet18.py` exit 0. Smoke artifacts deleted. Canonical SHA-256 unchanged
+(13 files: 9 metrics + 1 stats JSON + 3 checkpoints).
+
+Measured on this machine during the gates (not a full-run cost):
+
+- ResNet18 1-logit parameter count: **11,177,025** trainable = total.
+- Synthetic two-step VRAM probe, batch 64, 96x96, FP32: **488 MiB** reserved (6.0% of
+  7.96 GiB).
+- Real 3-epoch subset smoke (4,000 train / 2,000 val, batch 64, DataLoader workers=4):
+  **1,694 MiB** peak reserved, 1.17 min, `cuda:0`. The synthetic probe underestimates the
+  real training footprint; both fit. The difference is not attributed.
+- Cosine opening rates at peak 1e-4: 0.00010000, 0.00009973, 0.00009892 — first three
+  steps of the real `T_max=30` schedule.
+- IMAGENET1K_V1 cache file SHA-256 prefix `f37072fd47e89c5e…` (matches the torchvision
+  filename `resnet18-f37072fd.pth`).
+- Rebuild with `torch.hub.load_state_dict_from_url` patched out: pass.
+- `evaluate_baseline.py` on the smoke checkpoint under deterministic cuDNN: exit 0.
+
+The smoke ROC-AUC is **plumbing evidence, not a result**, and must never be quoted as a
+Phase 5 measurement. The 30-epoch run has completed; quote Experiment 4's canonical
+evaluation JSON.
+
 ## 10. Risks and open questions
 
-- **Attribution is impossible within Experiment 2.** Three variables moved together, so the
-  result shows the combination helps. No claim is made that cosine annealing specifically
-  caused the gain.
-- **No hard ceiling was demonstrated.** The run reached 0.9876535381681399, the best epoch
-  was the final epoch, and ROC-AUC was still rising, so no architecture ceiling was
-  established. The learning rate had annealed to ~1.27% of peak, near `eta_min`, so the LR
-  schedule was nearly exhausted; that does not establish how much additional performance a
-  longer schedule could produce.
+- **Attribution is impossible within Experiment 4.** Architecture, ImageNet
+  initialisation, peak LR, `eta_min`, parameter count, and the absence of BaselineCNN
+  dropout moved together. The result shows the combination helps. No claim is made that
+  pretraining, ResNet architecture, or the 1e-4 learning rate specifically caused the gain.
+- **No hard architecture ceiling was demonstrated for ResNet18.** Best epoch was 27 of 30.
+  Training-time ROC-AUC over epochs 27-30 stayed within ~2e-5 of 0.997115. That is a late
+  plateau of this run, not a proven capacity limit. A longer schedule would be a new
+  experiment.
 - **Extending `T_max` would be a NEW experiment**, not a continuation, and needs its own
   hypothesis and log entry.
 - **Early stopping is still untested** in a run where it matters.
@@ -450,10 +529,10 @@ result**, and must never be quoted as a Phase 4 measurement.
   the README.
 - `scripts/evaluate_baseline.py` still defaults to `--tag baseline_cnn`, deliberately, so
   the reference stays one command away. Every other run needs an explicit `--tag`.
-- `configs/config.yaml` currently describes `dataset_normalized_baseline_cnn`, the completed
-  Phase 4 experiment. The completed Phase 3 run remains fully described by its own
-  committed artifacts and by git history. ImageNet remains the scientific incumbent even
-  though the YAML still names the Phase 4 tag.
+- `configs/config.yaml` currently describes `pretrained_resnet18`, the completed Phase 5
+  experiment. The completed Phase 3 and Phase 4 runs remain fully described by their own
+  committed artifacts and by git history. ImageNet remains the normalisation this
+  pretrained run used.
 - `configs/config.yaml`: `loader.pin_memory` and `loader.drop_last` are documented but not
   read; `data.image_size`, `data.channels`, `data.image_extension` are provenance only.
 - `training.early_stopping.monitor` and `.mode` are declarative provenance, not switches.

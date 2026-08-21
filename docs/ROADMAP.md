@@ -4,6 +4,8 @@ Phases are ordered. Every phase carries exactly one status marker:
 
 - **COMPLETED** — verified deliverables exist in the repository.
 - **READY** — implemented and verified, not yet executed. No results exist.
+- **NEXT** — the next piece of scientific work. Not started.
+- **DEFERRED** — eligible on paper, explicitly not launched.
 - **FUTURE** — objectives only. No results are recorded until measured.
 
 Phase numbers were resequenced in this revision to insert the normalisation experiment and
@@ -242,8 +244,8 @@ determine preprocessing for ImageNet-pretrained ResNets.
 Canonical deterministic validation ROC-AUC **0.9876085411262334** at epoch 30 of 30.
 **delta = −4.499704190652487e-05**. **Decision: no practically meaningful difference.**
 Dataset-specific normalisation did not meet the +0.0010 improvement threshold. **ImageNet
-normalisation is retained as the incumbent.** The project reference remains
-**0.9876535381681399**.
+normalisation is retained as the incumbent.** After this experiment the project reference
+remained **0.9876535381681399**. Experiment 4 later superseded it.
 
 30 of 30 epochs; early stopping did not fire; best epoch was the **final** epoch, so no
 hard architecture ceiling was established. Runtime **66.36 min**, peak reserved VRAM
@@ -256,27 +258,42 @@ This is not equivalence, not proof that normalisation never matters, and not pro
 ImageNet statistics are intrinsically better. Scope: this from-scratch baseline protocol
 only.
 
-## Phase 5 — Transfer learning: ResNet18 — FUTURE
+## Phase 5 — Transfer learning: ResNet18 — COMPLETED
 
-- **Objective:** Test whether ImageNet-pretrained features beat from-scratch training on
-  96x96 histopathology patches.
-- **Open questions to resolve first:** input resolution (native 96x96 vs upscaling, which
-  costs roughly 5.4x compute per image at 224x224); normalisation (ImageNet vs measured
-  dataset statistics); freeze-then-finetune vs full finetuning.
-- **Normalisation is a separate decision here.** Phase 4 found no practically meaningful
-  difference for the from-scratch `BaselineCNN` protocol and retained ImageNet as the
-  incumbent. That result does **not** transfer automatically: a pretrained encoder has its
-  own reason to want the distribution it was trained on. This phase decides again, and the
-  choice must be declared rather than inherited.
-- **Constraint:** 7.96 GiB VRAM and 16 GB RAM. Batch size may need reducing.
-- **Deliverables:** checkpoint, metrics, and a comparison table against the converged
-  baseline (**ROC-AUC 0.9876535381681399**) under the same convergence protocol. That
-  figure, not 0.97927192701084, is the number to beat.
+- **Objective:** Test whether one complete ImageNet-pretrained ResNet18 modelling system
+  beats the converged from-scratch BaselineCNN on the fixed validation split.
+- **Status: COMPLETED.** 30 of 30 epochs, exit 0, best epoch 27. Canonical deterministic
+  validation ROC-AUC **0.9971155347841053**.
+- **Tag:** `pretrained_resnet18`.
+- **Scientific question:** system comparison, not component isolation. Architecture,
+  ImageNet initialisation, peak LR, and `eta_min` moved together. The run cannot prove that
+  pretraining alone, ResNet architecture alone, or the LR change alone caused any delta.
+- **Locked protocol versus Experiment 2:**
+  - Unchanged: split 176,020/44,005 seed 42; native 96x96; ImageNet normalisation; D4
+    train augmentation; `BCEWithLogitsLoss`; AdamW; weight decay 1e-4; batch 64; seed 42;
+    cosine `T_max=30` stepped per epoch; early stopping patience 7; FP32; no class
+    weights; no AMP; unmodified torchvision stem.
+  - Changed: torchvision ResNet18, `fc` -> `Linear(512, 1)` raw logit, no extra dropout;
+    init `ResNet18_Weights.IMAGENET1K_V1` at train time only; peak LR 1e-4; `eta_min` 1e-6.
+- **Measured result.** Reference: **0.9876535381681399**.
+  `delta` = **+0.009461996615965362**.
+  - Practical improvement: `delta >= +0.0010` -> **adopted as the new project reference**.
+  Practical threshold, not a significance test. One seed. Training-run variance unknown.
+- **Cost:** 73.62 min, 1,688 MiB peak reserved VRAM. Early stopping did not fire (worst
+  streak 3).
+- **Deliverables:** checkpoint (git-ignored), history, summary, evaluation JSON. Full
+  record in `docs/EXPERIMENT_LOG.md` Experiment 4. Never compared against 0.97927192701084.
 
-## Phase 6 — ResNet34 comparison — FUTURE
+## Phase 6 — ResNet34 comparison — DEFERRED
 
 - **Objective:** Establish whether additional depth helps once ResNet18 is measured.
   Escalate only if ResNet18 shows a real gain and does not appear capacity-limited.
+- **Status: DEFERRED.** Experiment 4 met the "real gain" criterion (delta +0.00946 vs
+  0.9876535381681399). Capacity-limited is **not** established: best epoch was 27 of 30
+  and late ROC-AUC was flat within ~2e-5 of 0.997115. Extra depth is currently less
+  informative than error analysis of the ResNet18 system. Do not launch without a new
+  explicit decision.
+- **If run, the comparison target is 0.9971155347841053**, not 0.9876535381681399.
 - **Deliverables:** checkpoint, metrics, and a three-way table: baseline CNN vs ResNet18 vs
   ResNet34.
 
@@ -288,21 +305,25 @@ only.
 
 ## Phase 8 — Threshold tuning experiment — FUTURE
 
-- **Objective:** Move from the arbitrary 0.5 operating point to a justified one. The
-  baseline at 0.5 predicts positive for 35.08% of patches against a true rate of 40.50%,
-  trading recall for precision.
+- **Objective:** Move from the arbitrary 0.5 operating point to a justified one.
+- **Constraint:** starts only after a clinical objective / error-cost is chosen.
+  Thresholds are selected on validation only, **never** on test.
 - **Deliverables:** ROC and precision-recall curves; F1-optimal and Youden thresholds; a
   stated operating point with its clinical rationale.
-- **Constraint:** thresholds are selected on validation only, **never** on test.
 
-## Phase 9 — Error analysis — FUTURE
+## Phase 9 — Error analysis — NEXT
 
-- **Objective:** Characterise what the best model gets wrong, not just how often.
-- **Planned analyses:** false positives vs false negatives by pixel statistics; whether
-  errors concentrate in the low-texture negative population identified in EDA; whether the
-  model exploits "low texture -> negative" as a shortcut (HYPOTHESIS, untested);
-  confidence distribution of errors; hardest examples by margin.
-- **Deliverables:** figures, a written analysis, and a presentation section.
+- **Objective:** Characterise what the current best model (`pretrained_resnet18`) gets
+  wrong, not just how often. For the presentation this is more valuable than another
+  architecture row.
+- **Target checkpoint:** `outputs/checkpoints/pretrained_resnet18_best.pt`, epoch 27.
+- **Planned analyses:** FP/FN and hardest examples by margin; confidence distributions;
+  whether errors concentrate in the low-texture negative population identified in EDA
+  (shortcut HYPOTHESIS, untested); central 32x32 labelled region vs surrounding context;
+  a reproducible per-sample prediction artifact.
+- **Deliverables:** figures, a written analysis, a presentation section, and the
+  per-sample artifact.
+- **Constraint:** validation split only. The Kaggle test set remains unused.
 
 ## Phase 10 — Grad-CAM — FUTURE
 

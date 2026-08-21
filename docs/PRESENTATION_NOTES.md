@@ -353,7 +353,7 @@ budgeting the transfer-learning phase.
 
 ## Slide 7 — Dataset normalisation result, then transfer learning
 
-**Status: Experiment 3 is measured. Transfer learning has not been run.**
+**Status: Experiment 3 is measured. Transfer learning (ResNet18) is measured.**
 
 ### Experiment 3 — dataset-specific normalisation
 
@@ -365,8 +365,9 @@ byte-for-byte the converged baseline's.
 - **Continuous delta: −4.50e-5.**
 - **Preregistered bands:** `delta >= +0.0010` adopt; `abs(delta) < 0.0010` no practical
   difference, keep ImageNet; `delta <= -0.0010` reject.
-- **Decision: no practically meaningful difference.** ImageNet remains the incumbent.
-  **0.987654 remains the number to beat.**
+- **Decision: no practically meaningful difference.** ImageNet remains the incumbent
+  **for that from-scratch protocol.** The number to beat **was 0.987654 until
+  Experiment 4**.
 - **Say this if anyone calls it a test:** it is a **practical decision threshold, not a
   significance test.** Evaluation jitter (~3e-6) is far below the band, but **training-run
   variance has never been estimated here**. One seed cannot establish equivalence, and
@@ -377,35 +378,40 @@ byte-for-byte the converged baseline's.
 
 ### Transfer learning
 
-**Planned comparison, under the same convergence protocol:**
+**Measured comparison, under the same split, 96x96, ImageNet normalisation, D4, AdamW,
+cosine, batch 64, seed 42:**
 
 | Model | Parameters | Pretrained | ROC-AUC | Notes |
 |---|---|---|---|---|
 | Baseline CNN, 10 epochs | 93,601 | no | 0.979272 | superseded as a reference |
-| **Converged baseline CNN** | 93,601 | no | **0.987654** | **the number to beat** |
+| Converged baseline CNN | 93,601 | no | 0.987654 | previous reference |
 | Same CNN, dataset normalisation | 93,601 | no | 0.987609 | no practical gain vs 0.987654; ImageNet retained |
-| ResNet18 | _pending_ | ImageNet | _pending_ | |
+| **ResNet18** | **11,177,025** | ImageNet V1 | **0.997116** | **current project reference** |
 | ResNet34 | _pending_ | ImageNet | _pending_ | only if ResNet18 justifies it |
 | EfficientNet-B0 | _pending_ | ImageNet | _pending_ | optional |
 
-**Say this explicitly:** the bar is 0.987654, not 0.979272. Comparing a pretrained network
-against the under-trained 10-epoch run would manufacture an improvement out of training
-length, which is exactly the confound Experiment 2 was run to remove.
+**Say this explicitly:** the bar for this comparison was 0.987654, not 0.979272. Comparing
+a pretrained network against the under-trained 10-epoch run would manufacture an
+improvement out of training length, which is exactly the confound Experiment 2 was run to
+remove. Later comparisons now use **0.997116**.
 
-**The question:** do ImageNet features transfer to 96x96 histopathology patches at all?
-Natural images and stained tissue are very different domains, so this is **not assumed** to
-help.
+**Measured:** 0.9876535381681399 -> **0.9971155347841053**, delta **+0.009462**, above
+the preregistered +0.0010 band. **Decision: practical improvement.** Adopted as the new
+reference. Best epoch 27 of 30. False negatives at 0.5: 1,396 -> 398. Cost: 73.62 min,
+1,688 MiB.
 
-**Decisions to make before running, each a potential confound**
-- Input resolution: native 96x96 versus upscaling to 224x224, which costs roughly 5.4x the
-  compute per image.
-- Normalisation for a pretrained ResNet must be decided from the pretrained model's
-  requirements and a dedicated comparison; it is not inherited from the from-scratch
-  result.
-- Freeze-then-finetune versus full finetuning.
+**The question that remains unanswered:** which part of the system caused the gain?
+Architecture, ImageNet initialisation, and learning rate moved together. Do **not** say
+pretraining caused it. One seed is not a significance test.
 
-**Constraint:** 7.96 GiB VRAM and 16 GB system RAM. Batch size may need to drop, and if it
-does, that is itself a change to declare rather than hide.
+**Decisions that were locked and executed**
+- Input resolution: native 96x96. No 224 upsample.
+- Stem: unmodified torchvision 7x7 stride-2. No CIFAR-style stem.
+- Normalisation: ImageNet, matching `IMAGENET1K_V1`.
+- Fine-tuning: full, from epoch 1. No freeze schedule.
+- Optimiser: AdamW, peak LR 1e-4, cosine to 1e-6, weight decay 1e-4, 30 epochs, patience 7.
+- Batch 64, FP32, no AMP. Batch 64 fitted (1,688 MiB).
+- This is a **system comparison**. Architecture, pretraining, and LR moved together.
 
 ---
 
@@ -416,8 +422,9 @@ does, that is itself a change to declare rather than hide.
 Planned analyses, in the order they will be presented:
 
 - **False positives:** what do they look like, and do they share pixel statistics?
-- **False negatives:** the clinically expensive error. The converged model makes **1,396**
-  of them against 761 false positives at threshold 0.5 — down from the baseline's 2,868 —
+- **False negatives:** the clinically expensive error. The current best model
+  (`pretrained_resnet18`) makes **398** of them against 484 false positives at threshold
+  0.5 — down from the converged CNN's 1,396 and the 10-epoch baseline's 2,868 —
   so this is where the analysis has to start, on the converged checkpoint.
 - **Shortcut test (HYPOTHESIS, untested):** do errors concentrate in the low-texture
   negative population found in EDA? That would be evidence for a "blank background ->
@@ -437,8 +444,8 @@ Planned analyses, in the order they will be presented:
 
 ## Slide 9 — Conclusions (partial)
 
-**Status: three of the lines below are now measured. Transfer learning, error analysis,
-and the operating point still wait.**
+**Status: four of the lines below are now measured. Error analysis and the operating
+point still wait.**
 
 Established by measurement:
 - **A 93,601-parameter CNN trained from scratch reaches validation ROC-AUC 0.987654** on
@@ -451,11 +458,15 @@ Established by measurement:
 - **Dataset-specific normalisation did not meet the practical improvement threshold** on
   this from-scratch protocol (delta −4.50e-5 vs 0.987654). ImageNet is retained. This is
   not equivalence and does not decide pretrained-ResNet preprocessing.
+- **An ImageNet-pretrained ResNet18 system reaches validation ROC-AUC 0.997116**
+  (epoch 27 of 30, 73.62 min, 1,688 MiB). Delta vs 0.987654 is **+0.009462**, above
+  +0.0010. Adopted as the new project reference. Architecture, pretraining, and LR moved
+  together; this does **not** isolate a cause.
 
 Still to fill in:
-- Whether ImageNet transfer helps on this domain, and at what compute cost.
 - What the model gets wrong, and whether it relies on the blank-background shortcut.
 - The chosen operating point and its clinical rationale.
+- Whether additional depth (ResNet34) is worth it.
 - What would be done next with more compute.
 
 **Limitations, stated plainly and not as an afterthought:**
@@ -499,10 +510,10 @@ measured.
    the credit, and one run answered that at a third of the cost.
 
 3. **Why is early stopping still described as untested?**
-   It never fired. `stopped_early` is false, and the worst run of non-improving epochs was
-   2 against a patience of 7. The mechanism was armed and correct in the smoke tests, but
-   no real run has ever exercised its stopping path. Claiming it "worked" would confuse
-   "was present" with "was tested".
+   It never fired. Experiments 2, 3, and 4 all have `stopped_early: false`. The worst
+   streak is now 3 (ResNet18, epochs 28-30) against patience 7. The mechanism was armed
+   and correct in the smoke tests, but no real run has ever exercised its stopping path.
+   Claiming it "worked" would confuse "was present" with "was tested".
 
 4. **Why does epoch 30 being the best epoch matter?**
    Because the run ended while still improving — ROC-AUC over the last four epochs went
@@ -513,11 +524,12 @@ measured.
    Both describe this run; neither establishes what a longer schedule would return.
    Extending the schedule would be a new experiment, not a continuation.
 
-5. **Why must the next comparison use 0.98765 and not 0.97927?**
+5. **Why was ResNet18 compared against 0.98765 and not 0.97927?**
    Because comparing a pretrained ResNet against a deliberately under-trained 10-epoch CNN
-   would credit the architecture with a gain that the change of training protocol already
-   explains. That is precisely the confound Experiment 2 was run to remove, and
-   re-introducing it in the next slide would waste the experiment.
+   would credit the system with a gain that the change of training protocol already
+   explains. That is precisely the confound Experiment 2 was run to remove. Later
+   comparisons now use **0.997116**, and that number is a system result, not an isolated
+   pretraining or architecture effect.
 
 ## Q&A preparation (2 minutes)
 

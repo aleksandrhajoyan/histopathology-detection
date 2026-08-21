@@ -46,7 +46,10 @@ histopathologic-cancer-detection/
 │   │   ├── converged_baseline_cnn_evaluation.json
 │   │   ├── dataset_normalized_baseline_cnn_history.csv
 │   │   ├── dataset_normalized_baseline_cnn_summary.json
-│   │   └── dataset_normalized_baseline_cnn_evaluation.json
+│   │   ├── dataset_normalized_baseline_cnn_evaluation.json
+│   │   ├── pretrained_resnet18_history.csv
+│   │   ├── pretrained_resnet18_summary.json
+│   │   └── pretrained_resnet18_evaluation.json
 │   └── submissions/                  [.gitkeep only]
 │
 ├── scripts/                          Entry points
@@ -56,6 +59,7 @@ histopathologic-cancer-detection/
 │   ├── train_baseline.py
 │   ├── evaluate_baseline.py
 │   ├── verify_converged_training.py
+│   ├── verify_resnet18.py            Phase 5 construction, init/rebuild, VRAM, subset smoke
 │   ├── compute_normalization_stats.py  Phase 4; measures the train-only statistics
 │   └── verify_normalization_stats.py   Phase 4; verifies them and the preset
 │
@@ -188,7 +192,18 @@ is what makes the artifact byte-reproducible. The rational final step removes th
   Global average pooling keeps the head at 129 parameters instead of the ~2.4M a
   flattened 128×12×12 linear layer would need, and makes the head resolution-independent.
   **93,601 trainable parameters.** Returns raw logits.
-- `build_model(name, **kwargs)` — name→class registry, so scripts do not import classes.
+- `build_resnet18(num_classes=1)` — unmodified torchvision ResNet18, `weights=None`,
+  `fc` replaced by `Linear(512, 1)`. No extra dropout. Extra kwargs including `weights`
+  raise, so evaluation cannot download ImageNet checkpoints through this constructor.
+  **11,177,025 trainable parameters** with the 1-logit head.
+- `architecture_kwargs(name, model_cfg)` — name-specific rebuild kwargs. Drops
+  training-only keys such as `initialization`.
+- `build_model(name, **kwargs)` — name→constructor registry (`baseline_cnn`,
+  `resnet18`). Architecture only; never downloads weights.
+- `apply_initialization(model, name, model_cfg)` — training-only. `resnet18` requires
+  `scheme: imagenet_pretrained` and pinned `weights_enum: IMAGENET1K_V1`; the 1000-class
+  `fc` tensors are skipped because the head was already replaced. Evaluation must never
+  call this. Returns a JSON-safe provenance dict (enum, URL, cache SHA-256).
 - `count_parameters(model)` → `(trainable, total)`.
 
 ### `src/metrics.py`
@@ -242,6 +257,7 @@ Not implemented.
 | `train_baseline.py` | The single training entry point, driven by config. Despite the name it is generic. | 0 / 1 |
 | `evaluate_baseline.py` | Evaluates a saved checkpoint on the validation split under deterministic cuDNN. Trains nothing. | 0 |
 | `verify_converged_training.py` | Smoke test for the scheduler, early stopping, and extended checkpoint. Cleans up its own artifacts unless `--keep`. | 0 / 1 |
+| `verify_resnet18.py` | Phase 5 gates: registry, 1-logit head, no-download rebuild, IMAGENET1K_V1 provenance, checkpoint round-trip, CPU/CUDA, batch-64 VRAM probe, subset smoke. Does not launch the 30-epoch run. | 0 / 1 |
 | `compute_normalization_stats.py` | Measures per-channel mean/std over the fixed training split only and writes `data/train_normalization_stats.json`. Refuses to overwrite without `--force`; `--limit` is debug-only and may not write the canonical path. | 0 / 1 |
 | `verify_normalization_stats.py` | 92 checks: accumulator arithmetic on synthetic pixels, the committed artifact re-derived from its raw integers, preset-to-artifact equality, the incumbent presets, transform ordering, and the D4 policy. Reads no image, builds no model, touches no GPU. | 0 / 1 |
 
@@ -327,8 +343,9 @@ logits [64,1]  (raw)
 6. `resolve_device(training.device)`.
 7. Load split CSVs; optional `stratified_subsample` for `--limit-*` (smoke only).
 8. Build train/val Datasets and DataLoaders (train shuffled with a seeded generator).
-9. Build model from `config["model"]`; build `AdamW`; build scheduler via
-   `build_scheduler(optimizer, scheduler_cfg, epochs)`.
+9. Build model from `config["model"]` via `architecture_kwargs` + `build_model`; apply
+    training-only `apply_initialization` (ImageNet weights for ResNet18); build `AdamW`;
+    build scheduler via `build_scheduler(optimizer, scheduler_cfg, epochs)`.
 10. Assemble `run_config` — tag, experiment, hyperparameters, scheduler and early-stopping
     blocks, model kwargs, data block, sample counts, parameter count, device, and a
     `determinism` block recording the live cuDNN flags.
@@ -368,7 +385,10 @@ committed `baseline_cnn_history.csv` predates it and has 15 columns.
 1. Load the checkpoint (`weights_only=True`); read `config` from inside it, not from YAML.
 2. `set_seed(checkpoint["seed"])`; resolve device; read threshold, batch size, and
    worker count from the checkpoint's recorded config.
-3. Rebuild the architecture from the recorded arguments; `load_state_dict(strict=True)`.
+3. Rebuild from `checkpoint["model_kwargs"]` via `build_model` (architecture only; no
+   pretrained download); `load_state_dict(strict=True)`. The Experiment 1 checkpoint
+   predates that key; evaluation then derives kwargs from `config["model"]` through
+   `architecture_kwargs`. Never calls `apply_initialization`.
 4. Build the validation Dataset with `build_val_transform` and an unshuffled DataLoader.
 5. Run inference inside `deterministic_cudnn()` — a context manager that saves both cuDNN
    flags, sets `deterministic=True` / `benchmark=False`, and restores them in a `finally`.
@@ -399,7 +419,8 @@ Written only when validation ROC-AUC sets a new record. Payload:
 | `model_class` | `type(model).__name__` |
 | `torch_version` | `str(torch.__version__)` |
 | `experiment` | Tag (via `extra`) |
-| `model_kwargs` | Explicit rebuild kwargs (via `extra`) |
+| `model_kwargs` | Explicit rebuild kwargs (via `extra`). Architecture only; no weights enum. |
+| `initialization` | Training-time provenance (via `extra`): `random` or `imagenet_pretrained` + enum/URL/hash. Evaluation must not treat this as a constructor argument. |
 | `metrics` | Full `BinaryMetrics.to_dict()` (via `extra`) |
 | `learning_rate` | Rate used that epoch (via `extra`) |
 | `early_stopping_state` | Patience, best, best_epoch, bad epochs (via `extra`) |
@@ -430,7 +451,7 @@ utils.py        (no internal deps)
    ├── split.py     (numpy/pandas only)
    ├── transforms.py(numpy/torch/PIL only)
    ├── normalization_stats.py -> utils (IMAGE_SIZE, IMAGE_CHANNELS, IMAGE_EXTENSION)
-   ├── model.py     (torch only)
+   ├── model.py     (torch; torchvision imported lazily for ResNet18)
    ├── metrics.py   (sklearn only)
    └── trainer.py   (torch/numpy only)
 
@@ -440,6 +461,8 @@ scripts/evaluate_baseline.py         -> dataset, metrics, model, split, trainer,
                                         transforms, utils
 scripts/verify_data_pipeline.py      -> split, utils (+ dataset, transforms lazily)
 scripts/verify_model.py              -> model, utils
+scripts/verify_resnet18.py           -> model, trainer, utils (+ subprocess to
+                                        train_baseline.py / evaluate_baseline.py)
 scripts/verify_converged_training.py -> model, trainer, utils (+ subprocess to
                                         train_baseline.py)
 scripts/make_split.py                -> split, utils
@@ -780,12 +803,14 @@ experiment at a time; the checkpoint is the archive.
 
 `epoch` (the epoch that produced these weights), `val_roc_auc` (the selection metric at
 that epoch), `seed`, `model_class` (`type(model).__name__`), `experiment` (the tag),
-`model_kwargs` (explicit rebuild arguments), `metrics` (the full
+`model_kwargs` (explicit rebuild arguments), `initialization` (training-time weight
+provenance, not rebuild kwargs), `metrics` (the full
 `BinaryMetrics.to_dict()`), `learning_rate` (the rate that epoch was trained at), and
 `early_stopping_state` (patience, best, best_epoch, num_bad_epochs — or `None`).
 
 `model_kwargs` exists so a reader can reconstruct the architecture without parsing the
-config block, which is what `strict=True` loading depends on.
+config block and without downloading pretrained weights. `initialization` records how
+training started; `evaluate_baseline.py` ignores it when rebuilding.
 
 ### Determinism metadata
 
@@ -810,9 +835,9 @@ The input to Phase 4 / Experiment 3. Measured, versioned, and verified. A from-s
 `BaselineCNN` was then trained on them (tag `dataset_normalized_baseline_cnn`). Canonical
 deterministic ROC-AUC **0.9876085411262334**, delta **−4.499704190652487e-05** versus
 Experiment 2. **No practically meaningful difference** under the preregistered ±0.0010
-band. ImageNet normalisation remains the incumbent. The project reference remains
-**0.9876535381681399**. This does not determine normalisation for ImageNet-pretrained
-ResNets.
+band. ImageNet normalisation remains the incumbent for that from-scratch protocol. After
+Experiment 3 the project reference remained **0.9876535381681399**. Experiment 4 later
+superseded it. This does not determine normalisation for ImageNet-pretrained ResNets.
 
 ### Measured values
 

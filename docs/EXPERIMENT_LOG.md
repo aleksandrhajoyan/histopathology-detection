@@ -798,7 +798,8 @@ validation patches at threshold 0.5.
 **Decision: no practically meaningful difference**, because `abs(delta) < 0.0010`.
 Dataset-specific normalisation **did not meet the practical improvement threshold** of
 +0.0010 (ROC-AUC 0.9886535381681399). **ImageNet normalisation is retained as the
-incumbent.** The project reference remains **0.9876535381681399**.
+incumbent.** After this experiment the project reference remained
+**0.9876535381681399**. Experiment 4 later superseded it.
 
 This is not statistical equivalence, not proof that normalisation never matters, not
 proof that ImageNet statistics are intrinsically better, and not a significance test.
@@ -842,3 +843,254 @@ determine normalisation for ImageNet-pretrained ResNets.
 
 `--force` was used only to delete the incomplete interrupted artifacts before the clean
 restart. It is not part of the scientific protocol.
+
+---
+
+## Experiment 4 — ImageNet-pretrained ResNet18
+
+**Status: COMPLETE.** Executed 21 August 2026. 30 of 30 epochs, exit 0.
+
+**Tag:** `pretrained_resnet18`
+**Phase:** Phase 5
+
+### Objective
+
+Test whether one complete ImageNet-pretrained ResNet18 modelling system outperforms the
+current project reference — from-scratch `BaselineCNN` under the locked Phase 3 protocol,
+canonical deterministic validation ROC-AUC **0.9876535381681399** — on the fixed 44,005
+patch validation split.
+
+This is a **system comparison**, not a component isolation. Architecture, ImageNet
+initialisation, peak learning rate, and `eta_min` moved together. The run cannot prove
+that pretraining alone, ResNet architecture alone, or the LR change alone caused any
+delta.
+
+### Locked protocol
+
+| Parameter | Value | vs Experiment 2 |
+|---|---|---|
+| Architecture | torchvision ResNet18, unmodified 7x7-stride-2 stem, `fc` -> `Linear(512, 1)` | was `BaselineCNN` |
+| Parameter count | **11,177,025** trainable = total | was 93,601 |
+| Extra dropout on the head | none | BaselineCNN has Dropout 0.2 |
+| Input | 96x96 RGB, native | unchanged |
+| Preprocessing | `ToTensor` /255 | unchanged |
+| Normalisation | ImageNet | unchanged |
+| Train augmentation | D4: hflip 0.5, vflip 0.5, rot90 | unchanged |
+| Val augmentation | none — normalisation only, deterministic | unchanged |
+| Loss | `BCEWithLogitsLoss` | unchanged |
+| Optimizer | AdamW | unchanged |
+| Weight decay | 1e-4 | unchanged |
+| **Peak LR** | **1e-4** | **was 1e-3** |
+| Scheduler | `CosineAnnealingLR`, `T_max=30`, **`eta_min=1e-6`**, step per epoch after validation | `eta_min` was 1e-5 |
+| Early stopping | patience 7 on validation ROC-AUC, strict `>` | unchanged |
+| Class weights | none | unchanged |
+| **Pretrained weights** | **`ResNet18_Weights.IMAGENET1K_V1`**, backbone only; `fc` randomly initialised | was none |
+| Max epochs | 30 | unchanged |
+| Batch size | 64 | unchanged |
+| Seed | 42 | unchanged |
+| Split | 176,020 / 44,005, seed 42 | unchanged |
+| Selection metric | validation ROC-AUC | unchanged |
+| Threshold | 0.5, untuned | unchanged |
+| Mixed precision | none (FP32) | unchanged |
+
+### Preregistered decision rule
+
+Recorded before the run. **Reference:** Experiment 2 canonical deterministic validation
+ROC-AUC **0.9876535381681399**. `delta` = this experiment's deterministic validation
+ROC-AUC minus that number.
+
+| Outcome | Condition | Decision |
+|---|---|---|
+| Practical improvement | `delta >= +0.0010` (ROC-AUC >= 0.9886535381681399) | Adopt this system as the new project reference |
+| No practically meaningful difference | `abs(delta) < 0.0010` | Retain BaselineCNN as the reference; still report the number |
+| Practical degradation | `delta <= -0.0010` | Reject as an upgrade |
+
+Practical threshold, not a significance test. Training-run variance unknown. One seed
+cannot establish a population-level causal effect. Never compare against 0.979271927.
+
+### Results
+
+**MEASURED FACTS.** Canonical values come from
+`outputs/metrics/pretrained_resnet18_evaluation.json` (`cudnn_deterministic: true`).
+Per-epoch values come from `pretrained_resnet18_history.csv`; run-level values from
+`pretrained_resnet18_summary.json`.
+
+#### Run-level outcome
+| Quantity | Value |
+|---|---|
+| Epochs trained | **30 of 30 allowed** |
+| `stopped_early` | **false — early stopping did NOT fire** |
+| Worst bad-epoch streak | **3** (epochs 28-30), against patience 7 |
+| Best epoch | **27** (not the final epoch) |
+| Best validation ROC-AUC (canonical, deterministic) | **0.9971155347841053** |
+| Best validation ROC-AUC (training-time, `benchmark=True`) | 0.997115006541656 |
+| Learning rate epoch 27 trained at | 5.279499846691251e-06 |
+| Scheduler `last_epoch` in the checkpoint | 26 (written before that epoch's `scheduler.step()`) |
+
+#### Cost (measured)
+- **Training time: 4,417.2127271 s = 73.62 min** for 30 epochs.
+- **Peak reserved VRAM: 1,688 MiB**, reported every epoch, 20.7% of 7.96 GiB.
+
+These are facts about this run. They differ from Experiment 2's 57.08 min / 744 MiB.
+Per-epoch train time was not constant (epoch 1 train 96.5 s; later epochs ~80-160 s),
+continuing the unmeasured throughput drift seen in Experiment 2. **Runtime and VRAM
+differences are not attributed to architecture beyond the observation itself.**
+
+#### Per-epoch history
+Learning rate is the rate the epoch was trained at. `bad` is
+`epochs_without_improvement`. ROC-AUC values below are training-time (`benchmark=True`).
+
+| Epoch | LR | train_loss | val_loss | ROC-AUC | bad |
+|---|---|---|---|---|---|
+| 1 | 0.00010000 | 0.198736 | 0.150288 | 0.984799 | 0 |
+| 2 | 0.00009973 | 0.141709 | 0.125438 | 0.989108 | 0 |
+| 3 | 0.00009892 | 0.119493 | 0.125346 | 0.990332 | 0 |
+| 4 | 0.00009758 | 0.107559 | 0.108989 | 0.991670 | 0 |
+| 5 | 0.00009572 | 0.097293 | 0.094886 | 0.993712 | 0 |
+| 6 | 0.00009337 | 0.088446 | 0.091804 | 0.994033 | 0 |
+| 7 | 0.00009055 | 0.081917 | 0.107890 | 0.993748 | 1 |
+| 8 | 0.00008729 | 0.074684 | 0.092671 | 0.993839 | 2 |
+| 9 | 0.00008362 | 0.068887 | 0.086283 | 0.995067 | 0 |
+| 10 | 0.00007960 | 0.063885 | 0.089725 | 0.994498 | 1 |
+| 11 | 0.00007525 | 0.059142 | 0.079796 | 0.995595 | 0 |
+| 12 | 0.00007063 | 0.054472 | 0.074832 | 0.995964 | 0 |
+| 13 | 0.00006580 | 0.049894 | 0.078134 | 0.995825 | 1 |
+| 14 | 0.00006079 | 0.045468 | 0.076173 | 0.996029 | 0 |
+| 15 | 0.00005567 | 0.042280 | 0.076461 | 0.995922 | 1 |
+| 16 | 0.00005050 | 0.038412 | 0.074757 | 0.996454 | 0 |
+| 17 | 0.00004533 | 0.034808 | 0.075703 | 0.996371 | 1 |
+| 18 | 0.00004021 | 0.030096 | 0.071957 | 0.996753 | 0 |
+| 19 | 0.00003520 | 0.028523 | 0.073897 | 0.996651 | 1 |
+| 20 | 0.00003037 | 0.024936 | 0.078008 | 0.996531 | 2 |
+| 21 | 0.00002575 | 0.022361 | 0.075554 | 0.996737 | 3 |
+| 22 | 0.00002140 | 0.020308 | 0.076240 | 0.996806 | 0 |
+| 23 | 0.00001738 | 0.017670 | 0.075797 | 0.997017 | 0 |
+| 24 | 0.00001371 | 0.016647 | 0.075508 | 0.996999 | 1 |
+| 25 | 0.00001045 | 0.014324 | 0.074765 | 0.997091 | 0 |
+| 26 | 0.00000763 | 0.013147 | 0.077201 | 0.997084 | 1 |
+| **27** | **0.00000528** | 0.012008 | 0.076894 | **0.997115** | 0 |
+| 28 | 0.00000342 | 0.011677 | 0.075606 | 0.997094 | 1 |
+| 29 | 0.00000208 | 0.011056 | 0.076685 | 0.997107 | 2 |
+| 30 | 0.00000127 | 0.010611 | 0.077079 | 0.997107 | 3 |
+
+Epoch 2 is where training-time ROC-AUC first exceeded the Experiment 2 reference. Epoch 27
+is the selected best.
+
+#### Best epoch: 27 of 30
+
+Canonical values, from the deterministic re-evaluation
+(`outputs/metrics/pretrained_resnet18_evaluation.json`, `cudnn_deterministic: true`):
+
+| Metric | Value |
+|---|---|
+| ROC-AUC | **0.9971155347841053** |
+| Accuracy | 0.9799568230882855 |
+| Precision | 0.9729744821039701 |
+| Recall | 0.977669303708691 |
+| F1 | 0.9753162431434008 |
+| val_loss | 0.07687231946946944 |
+| Predicted positive rate | 0.40697647994546077 |
+
+#### Confusion matrix (44,005 validation patches, threshold 0.5)
+| | predicted 0 | predicted 1 |
+|---|---|---|
+| **actual 0** | 25,698 | 484 |
+| **actual 1** | 398 | 17,425 |
+
+Predicted positive rate 40.70% against a true rate of 40.50%.
+
+**Note on the two confusion matrices for epoch 27.** The history CSV records the
+training-time validation pass under `cudnn.benchmark=True` as
+tn=25,697 fp=485 fn=399 tp=17,424 with ROC-AUC 0.997115, while the deterministic
+re-evaluation above gives tn=25,698 fp=484 fn=398 tp=17,425 with ROC-AUC
+0.9971155347841053. They differ by 1 of 44,005 samples and by 5.3e-7 in ROC-AUC. This is
+the same autotuner effect measured in Experiments 1 and 2, not a defect. Quote the
+deterministic values.
+
+Two independent evaluation processes produced a **byte-identical** evaluation JSON,
+SHA-256 `2bc97976f852dd719b7ed3236e968951bb8c73d42bb69ddfef30adecf9429579`.
+
+#### Checkpoint
+- **File:** `outputs/checkpoints/pretrained_resnet18_best.pt` (134,264,305 bytes,
+  git-ignored)
+- **SHA-256:** `f388fdec7cfea69c05fd30b24b2164edb1a9d16cce1302776c3285a50f052dcf`
+- Loads with `weights_only=True` and `strict=True`: 0 missing, 0 unexpected keys,
+  11,177,025 trainable parameters, all weights finite.
+- `model_kwargs` is `{num_classes: 1}` — architecture rebuild only.
+- `initialization` records `ResNet18_Weights.IMAGENET1K_V1`, URL
+  `https://download.pytorch.org/models/resnet18-f37072fd.pth`, cache SHA-256
+  `f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec`.
+- Scheduler state: `T_max=30`, `eta_min=1e-06`, `last_epoch=26`.
+- Recorded determinism: `{cudnn_benchmark: true, cudnn_deterministic: false}` — training,
+  as intended.
+- `torch_version` stored as the plain string `'2.11.0+cu128'`.
+
+The committed Experiment 1-3 artifacts were not disturbed. Checkpoint hashes:
+`baseline_cnn_best.pt` `8123effd…e44d64b`; `converged_baseline_cnn_best.pt`
+`bd683b12…2cebfd6e`; `dataset_normalized_baseline_cnn_best.pt` `d1d532a2…6fe52175`.
+
+#### Comparison against Experiment 2 and the decision rule
+
+Both columns are deterministic re-evaluations of a saved checkpoint on the same 44,005
+validation patches at threshold 0.5.
+
+| Metric | Experiment 2 (`BaselineCNN`) | Experiment 4 (pretrained ResNet18) |
+|---|---|---|
+| ROC-AUC | 0.9876535381681399 | **0.9971155347841053** |
+| val_loss | 0.136952 | 0.076872 |
+| Accuracy | 0.950983 | 0.979957 |
+| Precision | 0.955725 | 0.972974 |
+| Recall | 0.921674 | 0.977669 |
+| F1 | 0.938391 | 0.975316 |
+| Confusion (tn/fp/fn/tp) | 25,421 / 761 / 1,396 / 16,427 | 25,698 / 484 / 398 / 17,425 |
+| False negatives | 1,396 | **398** |
+| False positives | 761 | 484 |
+| Predicted positive rate | 39.06% | 40.70% (true 40.50%) |
+
+**delta = 0.9971155347841053 − 0.9876535381681399 = +0.009461996615965362**
+
+**Decision: practical improvement**, because `delta >= +0.0010`. This system is adopted as
+the **new project reference**. Canonical ROC-AUC **0.9971155347841053**.
+
+ROC-AUC's distance from 1.0 fell from 0.0123464618318601 to 0.0028844652158947 — about
+**76.6% of the remaining gap closed** by the combined system change.
+
+This is not a significance test, not a population-level causal effect, and **not**
+evidence that pretraining, ResNet architecture, or the 1e-4 learning rate specifically
+caused the gain. Those variables moved together.
+
+#### Conclusions
+
+1. Under the locked Phase 5 protocol, ImageNet-pretrained ResNet18 reached deterministic
+   validation ROC-AUC **0.9971155347841053**, a continuous delta of **+0.00946** versus
+   Experiment 2, above the preregistered +0.0010 band.
+2. **The project reference is now 0.9971155347841053.** Later comparisons use this number,
+   not 0.9876535381681399 and not 0.97927192701084.
+3. Best epoch was 27 of 30. Training-time ROC-AUC over epochs 27-30 was 0.997115, 0.997094,
+   0.997107, 0.997107. That is a late plateau of this run, **not** a proven architecture
+   ceiling.
+4. Early stopping did not fire. Patience 7 remains untested as a stopping path.
+5. The Kaggle test set was never touched. The threshold remains untuned.
+
+#### Limitations
+- System comparison only. Architecture, parameter count, ImageNet initialisation, peak LR,
+  `eta_min`, and the absence of BaselineCNN dropout all moved.
+- Single seed. Training-run variance has never been estimated in this project.
+- No slide/patient metadata exists; the random patch split may produce an optimistic
+  validation estimate and does not measure independent cross-slide generalisation.
+- Best epoch was not the final epoch, but a hard capacity ceiling was not demonstrated.
+- Validation performance is not Kaggle test performance.
+
+#### Artifacts
+| Path | Notes |
+|---|---|
+| `outputs/checkpoints/pretrained_resnet18_best.pt` | git-ignored; SHA-256 `f388fdec…0f052dcf` |
+| `outputs/metrics/pretrained_resnet18_history.csv` | 30 rows x 16 columns; SHA-256 `8d04d65e…0fca19e1` |
+| `outputs/metrics/pretrained_resnet18_summary.json` | SHA-256 `a5eda590…4e643839` |
+| `outputs/metrics/pretrained_resnet18_evaluation.json` | canonical deterministic metrics; SHA-256 `2bc97976…f9429579` |
+
+### Commands
+```powershell
+.\.venv\Scripts\python.exe scripts\train_baseline.py
+.\.venv\Scripts\python.exe scripts\evaluate_baseline.py --tag pretrained_resnet18
+```

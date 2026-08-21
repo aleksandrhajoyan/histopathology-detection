@@ -5,10 +5,10 @@ Kaggle [Histopathologic Cancer Detection](https://www.kaggle.com/c/histopatholog
 competition. A patch is labelled positive when tumour tissue is present in its central
 32x32 region.
 
-**Status: converged baseline complete.** A reference CNN has been trained, retrained to
-convergence, and evaluated. Best validation ROC-AUC so far: **0.987654**. Stronger
-architectures, transfer learning, error analysis, and the standalone inference script are
-not implemented yet — see [Status](#status) for the exact list.
+**Status: pretrained ResNet18 complete.** Best validation ROC-AUC so far: **0.997116**
+(`pretrained_resnet18`, epoch 27 of 30). That figure, not 0.987654, is the current project
+reference. Error analysis, Grad-CAM, and the standalone inference script are not
+implemented yet — see [Status](#status).
 
 ## Dataset
 
@@ -114,14 +114,14 @@ performance** — the test set ships without labels and has never been used here
 the model-selection metric because it is threshold-free and therefore unaffected by where
 the decision boundary happens to sit.
 
-| Metric | Baseline (epoch 9 of 10) | **Converged baseline (epoch 30 of 30)** |
-|---|---|---|
-| ROC-AUC | 0.979272 | **0.987654** |
-| Validation loss | 0.192590 | 0.136952 |
-| Accuracy | 0.923895 | 0.950983 |
-| Precision | 0.968839 | 0.955725 |
-| Recall | 0.839084 | 0.921674 |
-| F1 | 0.899305 | 0.938391 |
+| Metric | Baseline (epoch 9 of 10) | Converged baseline (epoch 30 of 30) | **Pretrained ResNet18 (epoch 27 of 30)** |
+|---|---|---|---|
+| ROC-AUC | 0.979272 | 0.987654 | **0.997116** |
+| Validation loss | 0.192590 | 0.136952 | 0.076872 |
+| Accuracy | 0.923895 | 0.950983 | 0.979957 |
+| Precision | 0.968839 | 0.955725 | 0.972974 |
+| Recall | 0.839084 | 0.921674 | 0.977669 |
+| F1 | 0.899305 | 0.938391 | 0.975316 |
 
 **0.979271927 -> 0.987653538**, an absolute gain of +0.008382 (+0.86% relative), closing
 about 40% of the remaining distance to a perfect score.
@@ -152,8 +152,8 @@ it is not a measurement of where the decision boundary sits.
 The scientific conclusion is narrow and worth stating precisely. The architecture and every
 data-related factor were held fixed while the combined training protocol changed, and the
 score moved, so **0.979272 was not an architecture ceiling; it was the result of the
-original 10-epoch constant-LR protocol.** Every later architecture must therefore be
-compared against 0.987654, not 0.979272.
+original 10-epoch constant-LR protocol.** Experiment 4 therefore compared against
+0.987654, not 0.979272. Subsequent work uses **0.997116**.
 
 Three caveats, all deliberate:
 
@@ -179,12 +179,34 @@ train-split `histopathology_train` statistics.
 Canonical deterministic ROC-AUC **0.987608541**. Continuous delta versus the ImageNet
 reference **0.987653538** is **−4.50e-5**. Under the preregistered rule (`abs(delta) <
 0.0010`), that is **no practically meaningful difference**. ImageNet normalisation is
-retained as the incumbent; **0.9876535381681399** remains the project reference.
+retained as the incumbent; **0.9876535381681399** was the project reference until
+Experiment 4.
 
 This is not statistical equivalence, not proof that normalisation never matters, and not
 the preprocessing decision for ImageNet-pretrained ResNets. Training-run variance is
 unknown. One seed cannot establish a population-level causal effect. Best epoch was again
 the final epoch, so no hard architecture ceiling was established.
+
+### ImageNet-pretrained ResNet18 (Experiment 4)
+
+Complete-system comparison against the converged baseline. Native 96x96, unmodified
+torchvision stem, `ResNet18_Weights.IMAGENET1K_V1`, full fine-tuning, AdamW peak LR 1e-4
+cosine to 1e-6, batch 64, FP32. Architecture, pretraining, and learning rate moved
+together; this is **not** a pretraining-only or architecture-only result.
+
+Canonical deterministic ROC-AUC **0.9971155347841053** at epoch 27 of 30. Continuous delta
+versus **0.9876535381681399** is **+0.009462**. Under the preregistered rule
+(`delta >= +0.0010`), that is a **practical improvement**. This system is the new project
+reference.
+
+Confusion matrix at threshold 0.5: tn=25,698 fp=484 fn=398 tp=17,425. False negatives fell
+from 1,396 to 398 relative to the converged baseline. Predicted-positive rate 40.70%
+against a true rate of 40.50%. Two independent deterministic evaluations produced a
+byte-identical JSON.
+
+Cost: **73.62 min**, **1,688 MiB** peak reserved VRAM. Early stopping did not fire (worst
+streak 3 against patience 7). Protocol and limitations: `docs/EXPERIMENT_LOG.md`
+Experiment 4.
 
 ### Reproducibility of these figures
 
@@ -210,19 +232,22 @@ processes produce byte-identical output, and the numbers agree with the per-epoc
 history.
 
 The converged run was re-evaluated twice in separate processes and produced a
-byte-identical artifact, so its reported numbers are reproducible in the same sense.
+byte-identical artifact, so its reported numbers are reproducible in the same sense. The
+pretrained ResNet18 evaluation was also byte-identical across two processes
+(SHA-256 `2bc97976…f9429579`).
 
 ### Cost
 
-| | Baseline | Converged baseline |
-|---|---|---|
-| Wall-clock | 13.82 min (10 epochs) | 57.08 min (30 epochs) |
-| Peak reserved VRAM | 756 MiB | 744 MiB |
+| | Baseline | Converged baseline | Pretrained ResNet18 |
+|---|---|---|---|
+| Wall-clock | 13.82 min (10 epochs) | 57.08 min (30 epochs) | 73.62 min (30 epochs) |
+| Peak reserved VRAM | 756 MiB | 744 MiB | 1,688 MiB |
 
-Both ran on an RTX 5060 Laptop GPU with 7.96 GiB. The converged run was budgeted at ~41
-minutes and took 57.08; per-epoch training time drifted from about 58 s early to about
-150 s late while VRAM stayed flat. **The cause has not been measured**, so no explanation
-is offered here beyond the observation itself.
+All three ran on an RTX 5060 Laptop GPU with 7.96 GiB. The converged run was budgeted at
+~41 minutes and took 57.08; per-epoch training time drifted from about 58 s early to about
+150 s late while VRAM stayed flat. ResNet18 showed a similar throughput drift (train time
+~80-160 s). **The cause has not been measured**, so no explanation is offered here beyond
+the observation itself.
 
 Per-epoch metrics for each run are in `outputs/metrics/<tag>_history.csv`, and the
 deterministic evaluation of each saved checkpoint is in
@@ -238,7 +263,7 @@ src/
   dataset.py             Dataset and DataLoader construction
   transforms.py          augmentation and normalisation
   normalization_stats.py exact per-channel mean/std over an explicit set of images
-  model.py               BaselineCNN
+  model.py               BaselineCNN and ResNet18 registry (architecture-only build)
   metrics.py             ROC-AUC, accuracy, precision, recall, F1, confusion matrix
   trainer.py             train/validate loops and checkpoint I/O
   eda_utils.py           helpers for the EDA notebook
@@ -246,10 +271,11 @@ scripts/
   make_split.py          generate the split artifacts
   verify_data_pipeline.py  21 checks on split, Dataset, transforms, DataLoader
   verify_model.py        model shape/gradient checks and a VRAM probe
-  train_baseline.py      train the baseline
+  train_baseline.py      train the configured experiment
   evaluate_baseline.py   evaluate a saved checkpoint on the validation split
   compute_normalization_stats.py  measure train-only channel statistics
   verify_normalization_stats.py   92 checks on those statistics and the preset
+  verify_resnet18.py     Phase 5 ResNet18 construction, init/rebuild, VRAM, subset smoke
 notebooks/01_eda.ipynb   exploratory data analysis
 ```
 
@@ -264,6 +290,7 @@ Windows, Python 3.12, with a CUDA 12.8 PyTorch build:
 .\.venv\Scripts\python.exe scripts\verify_data_pipeline.py
 .\.venv\Scripts\python.exe scripts\verify_model.py
 .\.venv\Scripts\python.exe scripts\verify_normalization_stats.py
+.\.venv\Scripts\python.exe scripts\verify_resnet18.py
 .\.venv\Scripts\python.exe scripts\train_baseline.py
 .\.venv\Scripts\python.exe scripts\evaluate_baseline.py
 ```
@@ -277,11 +304,12 @@ separate, much slower step and refuses to overwrite the existing artifact:
 ```
 
 `train_baseline.py` trains whichever experiment `configs/config.yaml` currently describes
-and names its artifacts after `experiment.name`. `evaluate_baseline.py` defaults to
+and names its artifacts after `experiment.name`. The file currently describes the
+completed `pretrained_resnet18` run. `evaluate_baseline.py` defaults to
 `--tag baseline_cnn`, so evaluating another run needs the tag:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\evaluate_baseline.py --tag converged_baseline_cnn
+.\.venv\Scripts\python.exe scripts\evaluate_baseline.py --tag pretrained_resnet18
 ```
 
 Checkpoints are written to `outputs/checkpoints/` and are not committed.
@@ -289,9 +317,8 @@ Checkpoints are written to `outputs/checkpoints/` and are not committed.
 ## Status
 
 Done: EDA, deterministic split, verified data pipeline, baseline CNN, converged baseline
-CNN (cosine annealing, 30 epochs, early stopping), dataset-specific normalisation
-comparison (no practical improvement; ImageNet retained), and deterministic evaluation of
-all three.
+CNN, dataset-specific normalisation (no practical improvement; ImageNet retained), and
+ImageNet-pretrained ResNet18 (practical improvement; new reference **0.997116**).
 
-Not yet implemented: ResNet and transfer-learning experiments, threshold analysis, error
-analysis, Grad-CAM, standalone `predict.py` inference path, Kaggle submission generation.
+Not yet implemented: threshold analysis, error analysis, Grad-CAM, standalone
+`predict.py` inference path, Kaggle submission generation.
