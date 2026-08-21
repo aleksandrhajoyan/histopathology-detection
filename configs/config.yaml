@@ -4,6 +4,28 @@
 # hyperparameters from here, so this file is the source of truth for the experiment.
 # Command-line flags may override individual values for smoke tests, and whatever was
 # actually used is recorded inside the saved checkpoint.
+#
+# This file describes ONE experiment at a time: the current one. Superseded configs are
+# not kept here, because a file with several half-live experiments in it stops being a
+# source of truth. Every finished run remains fully described by its own committed
+# artifacts -- outputs/metrics/<name>_summary.json and the "config" block inside
+# outputs/checkpoints/<name>_best.pt -- plus this file's history in git.
+#
+# Current experiment: converged_baseline_cnn.
+#   Question: was the baseline's validation ROC-AUC of 0.979271927 set by the capacity of
+#   the 93,601-parameter network, or merely by a 10-epoch budget at a constant learning
+#   rate? Its training loss was still falling when the budget ran out, so the number was
+#   never shown to be a ceiling.
+#   Controlled against baseline_cnn: exactly three things move -- the epoch budget
+#   (10 -> 30), the learning rate schedule (constant -> cosine annealing), and early
+#   stopping (absent -> patience 7 on validation ROC-AUC). Architecture, resolution,
+#   normalisation, augmentation, optimizer, weight decay, batch size, loss, seed, and the
+#   absence of class weighting and pretrained weights are all held fixed.
+
+experiment:
+  # Artifact prefix and the identity of the run. Every output is named <name>_*, which is
+  # what keeps a new experiment from overwriting an earlier one's checkpoint or metrics.
+  name: converged_baseline_cnn
 
 # Paths are not configured here. src/utils.ProjectPaths derives every location from the
 # repository root, which it finds at runtime by searching upward for pyproject.toml, and
@@ -59,13 +81,14 @@ model:
   num_classes: 1
 
 training:
-  # Baseline reference experiment. Deliberately minimal: no scheduler, no class weights,
-  # no early stopping, no pretrained weights. Every one of those would change what the
-  # resulting number means as a point of comparison.
-  epochs: 10
+  # Upper bound on the budget, not a target: early stopping decides when to finish.
+  # Raised from the baseline's 10 because that run had not converged.
+  epochs: 30
   # The single source of truth for batch size. Measured at 756 MiB peak reserved VRAM
-  # during the full baseline run, 9.3% of the RTX 5060 Laptop's 7.96 GiB.
+  # during the full baseline run, 9.3% of the RTX 5060 Laptop's 7.96 GiB. Held at the
+  # baseline's value so per-step gradient noise is unchanged.
   batch_size: 64
+  # Peak / initial rate. The scheduler below decays from here.
   learning_rate: 0.001
   weight_decay: 0.0001
   optimizer: adamw
@@ -75,5 +98,42 @@ training:
   # Metric used to select the best checkpoint. Threshold-free, so it is unaffected by
   # the class imbalance and by where the decision boundary happens to sit.
   monitor_metric: val_roc_auc
-  # Decision threshold for accuracy / precision / recall / F1 only.
+  # Decision threshold for accuracy / precision / recall / F1 only. Not tuned.
   threshold: 0.5
+
+  scheduler:
+    # Set name to "none" for a constant learning rate, which is what the baseline ran.
+    #
+    # Motivated by measurement rather than convention. Across the baseline's 10 epochs
+    # validation ROC-AUC rose fairly steadily while the threshold-dependent metrics at the
+    # fixed, untuned 0.5 threshold varied substantially between epochs: epoch 2 scored
+    # precision 0.617 at recall 0.950, epoch 6 precision 0.961 at recall 0.778. What was
+    # measured is variation in those threshold-dependent metrics, not a direct measurement
+    # of a learned decision boundary moving. Experiment 2 changed the epoch budget, the
+    # cosine schedule, and the early-stopping configuration together, so no
+    # component-specific attribution is available from it.
+    name: cosine_annealing
+    # Must equal training.epochs: the cosine is defined over the whole budget, so a
+    # T_max shorter than the run would restart the cycle and a longer one would stop the
+    # decay part-way. Omitting t_max entirely makes it default to the effective epoch
+    # count, in which case --epochs does set the schedule length.
+    t_max: 30
+    eta_min: 0.00001
+    # Validated, not merely declared: build_scheduler raises ValueError on any value
+    # other than "epoch", because the loop hard-codes one scheduler.step() per epoch
+    # after that epoch's validation pass. So the rate recorded in the history CSV is the
+    # rate the epoch was actually trained with, and epoch 1 always runs at the full
+    # learning_rate above.
+    step_per: epoch
+
+  early_stopping:
+    # Guards against burning the back half of the budget on a model that peaked early. It
+    # cannot alter which weights are kept: the monitored metric and the checkpoint
+    # criterion are the same quantity, so the run always ends holding its best epoch.
+    enabled: true
+    # Generous relative to the oscillation seen in the baseline, where ROC-AUC twice
+    # dipped for a single epoch before recovering to a new high. Patience below about 3
+    # would have ended that run prematurely.
+    patience: 7
+    monitor: val_roc_auc
+    mode: max

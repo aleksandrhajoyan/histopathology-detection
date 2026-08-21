@@ -4,9 +4,12 @@ Kept deliberately small: one epoch of training, one epoch of validation, and che
 I/O. Orchestration (config, seeding, dataset construction, the epoch loop) lives in
 ``scripts/train_baseline.py`` so this module stays reusable across experiments.
 
-No scheduler, early stopping, class weighting, or mixed precision is implemented here.
-That is intentional for the baseline: each of those changes what the number means, and
-the point of a reference experiment is that it has as few moving parts as possible.
+The pieces here are policy-free on purpose. :class:`EarlyStopping` only counts epochs
+since the last record and answers when asked; it never touches the loop. The learning
+rate schedule is not built here at all, because which schedule an experiment uses is part
+of that experiment's definition and belongs in the script that defines it. Class
+weighting and mixed precision remain unimplemented: both would change what a metric
+means, so neither arrives without an experiment behind it.
 """
 
 from __future__ import annotations
@@ -127,6 +130,51 @@ def validate_one_epoch(
     }
 
 
+class EarlyStopping:
+    """Stop training once the monitored metric stops setting new records.
+
+    Higher is better, because the monitored metric is validation ROC-AUC. "Improvement"
+    means strictly greater than the best value seen so far, with no minimum delta. That
+    is deliberately the same test the baseline already used to decide when to write a
+    checkpoint, so stopping and model selection can never disagree about what counts as
+    progress: the run always ends holding the weights that produced ``best``.
+
+    A NaN metric compares False against everything and therefore counts as a bad epoch,
+    which is the safe reading: a degenerate validation pass is not progress.
+    """
+
+    def __init__(self, patience: int) -> None:
+        if patience < 1:
+            raise ValueError(f"patience must be >= 1, got {patience}")
+        self.patience = int(patience)
+        self.best = float("-inf")
+        self.best_epoch = -1
+        self.num_bad_epochs = 0
+
+    def update(self, value: float, epoch: int) -> bool:
+        """Record ``value`` for ``epoch``; return True when it is a new best."""
+        if value > self.best:
+            self.best = float(value)
+            self.best_epoch = int(epoch)
+            self.num_bad_epochs = 0
+            return True
+        self.num_bad_epochs += 1
+        return False
+
+    @property
+    def should_stop(self) -> bool:
+        return self.num_bad_epochs >= self.patience
+
+    def state(self) -> dict[str, Any]:
+        """Plain-data snapshot, safe to store in a ``weights_only`` checkpoint."""
+        return {
+            "patience": self.patience,
+            "best": self.best,
+            "best_epoch": self.best_epoch,
+            "num_bad_epochs": self.num_bad_epochs,
+        }
+
+
 def save_checkpoint(
     path: Path,
     *,
@@ -136,6 +184,7 @@ def save_checkpoint(
     val_roc_auc: float,
     config: dict,
     seed: int,
+    scheduler: torch.optim.lr_scheduler.LRScheduler | None = None,
     extra: dict | None = None,
 ) -> Path:
     """Write a state_dict-based checkpoint.
@@ -145,11 +194,15 @@ def save_checkpoint(
     class is moved or renamed, and it executes arbitrary code on load. A state_dict
     reloads into a freshly constructed model, which is why the architecture arguments
     are stored alongside it.
+
+    ``scheduler_state_dict`` is always present, and is None for runs without a scheduler,
+    so a reader never has to guess whether the key is missing or the run had none.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "model_state_dict": model.state_dict(),
         "optimizer_state_dict": optimizer.state_dict(),
+        "scheduler_state_dict": scheduler.state_dict() if scheduler is not None else None,
         "epoch": epoch,
         "val_roc_auc": float(val_roc_auc),
         "config": config,
