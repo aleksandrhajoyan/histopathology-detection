@@ -69,6 +69,8 @@ histopathologic-cancer-detection/
 │   ├── verify_error_analysis.py      Phase 6 gates, evaluator SHA regression, subset smoke
 │   ├── generate_gradcam.py           Phase 7; frozen-checkpoint Grad-CAM
 │   ├── verify_gradcam.py             Phase 7 units, locked IDs, two-run smoke
+│   ├── predict.py                    Phase 8; one-image CLI, writes no files
+│   ├── verify_predict.py             Phase 8 gates A–G
 │   ├── compute_normalization_stats.py  Phase 4; measures the train-only statistics
 │   └── verify_normalization_stats.py   Phase 4; verifies them and the preset
 │
@@ -85,7 +87,7 @@ histopathologic-cancer-detection/
 │   ├── error_analysis.py             Phase 6; identified batches, gates, figures; COMPLETE
 │   ├── gradcam.py                    Phase 7; Grad-CAM primitive and descriptors; COMPLETE
 │   ├── eda_utils.py
-│   └── predict.py                    Placeholder; Phase 8 standalone inference, NOT implemented
+│   └── predict.py                    Phase 8; standalone inference library; COMPLETE
 │
 ├── train/                            [ignored] 220,025 raw TIFF
 ├── test/                             [ignored] 57,458 raw TIFF
@@ -281,9 +283,53 @@ uses is part of that experiment's definition.
 Helpers for `notebooks/01_eda.ipynb`, including `save_figure(fig, name, figures_dir, dpi)`.
 
 ### `src/predict.py`
-Placeholder. Reserved filename for the Phase 8 standalone-inference core module.
-Not implemented. `src/` remains side-effect-free; a future `scripts/predict.py` CLI
-will orchestrate this library. Design approved; implementation not started.
+Library for Phase 8 standalone inference. No CLI, no `__main__`, no printing on import, no
+repository path assumptions, and no config YAML loading. Callers supply an explicit
+checkpoint path and image path. `scripts/predict.py` is the CLI; `src/` has no CLI.
+
+Checkpoint rebuild: `load_checkpoint(..., weights_only=True)`, architecture-only
+`build_model`, `load_state_dict(..., strict=True)`. Never calls `apply_initialization`,
+never downloads weights, and never falls back to YAML. Validation preprocessing comes
+from `checkpoint["config"]["data"]["normalization"]` via `build_val_transform`. Unknown
+or malformed normalisation raises `PredictionError`; there is no ImageNet or YAML
+fallback. Threshold is read from the checkpoint and is not claimed optimal.
+
+Image contract: one local `.tif` or `.tiff` (suffix compared case-insensitively), opened
+with PIL and converted to RGB. Decoded size must be exactly 96×96. No resizing, cropping,
+padding, or TTA. Transformed tensor must be float32 `[3, 96, 96]`.
+
+Forward: `model.eval()`, `torch.inference_mode()`, shared `deterministic_cudnn()`.
+Canonical standalone batch size is **1** (`[1, 3, 96, 96]` → logits `[1, 1]`). Dummy
+batch padding is not used. `run_inference` rejects non-float32, non-finite, and
+wrong-shape inputs. Batch-size-1 scores are deterministic for that shape and need not be
+byte-identical to validation batch-64/37 scores.
+
+Scoring: `positive_probability = sigmoid(logit)`; `prediction` is
+`positive_probability >= threshold`; `predicted_class_score` is `p` when the prediction
+is positive and `1-p` otherwise. There is no `confidence` schema field. `margin` is
+`abs(p - threshold)`. Positive description: “metastatic tissue predicted in central
+32x32 region”. Negative description: “metastatic tissue not predicted in central 32x32
+region”. Disclaimers are generated from the result threshold (`.17g`) and are shared by
+human and JSON output.
+
+Public types: `PredictionError`, `LoadedInference`, `PredictionResult`. Public functions:
+`load_inference`, `load_image_tensor`, `run_inference`, `predict_image`,
+`classify_logit`, `classify_probability`, `result_disclaimers`, `result_to_dict`,
+`result_to_json`. Failures are named `PredictionError` (malformed checkpoint scalars,
+non-mapping `model_state_dict`, strict-load mismatch, unknown normalisation, bad image
+geometry or extension, non-finite scores). Scientific conclusions are in
+`docs/EXPERIMENT_LOG.md` Experiment 7, not here.
+
+CLI (`scripts/predict.py`; `src/` has no CLI):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif
+.\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif --json
+```
+
+Arguments: positional image path; `--checkpoint`; `--device {auto,cpu,cuda}`; `--json`.
+There is no threshold override, config flag, directory mode, batch mode, or output-file
+flag. The CLI writes no files. Errors go to stderr.
 
 ## 3. Scripts
 
@@ -300,6 +346,8 @@ will orchestrate this library. Design approved; implementation not started.
 | `verify_error_analysis.py` | Phase 6 gates: synthetic units, CSV round-trip, CLI refusals, evaluator SHA regression, 257-row remainder smoke. Does not launch the canonical run. | 0 / 1 |
 | `generate_gradcam.py` | Phase 7 Grad-CAM of a frozen checkpoint. Replays each selected ID in its original validation batch window (64; last remainder 37). Canonical mode writes 256 sample×layer rows, four primary-layer3 error galleries, and one rank-1 presentation figure. No layer4 galleries. Smoke cannot use the canonical tag or canonical output directories. Refuses overwrite unless `--force`. Never writes Phase 6 artifacts. Canonical `pretrained_resnet18` run is COMPLETE. | 0 / 1 |
 | `verify_gradcam.py` | Phase 7 gates: synthetic CAM, hook cleanup, offline rebuild, 64 error IDs vs Phase 6 `rank_gallery`, 64 TP/TN controls vs the locked margin/full-ID mergesort, two independent temporary smokes. Does not launch the canonical 128×2 run. | 0 / 1 |
+| `predict.py` | Phase 8 one-image CLI. Loads a local checkpoint, applies the checkpoint validation transform, forwards batch size 1, prints human text or JSON. Writes no files. No threshold override, config flag, directory mode, or batch mode. `--device` is `auto`, `cpu`, or `cuda`. | 0 / 1 |
+| `verify_predict.py` | Phase 8 gates A–G: units, image contract, offline rebuild, batch-1 sanity vs locked Phase 6 CSV, same-shape replay, CLI/failures, protected hashes. Trains nothing. Does not read Kaggle test images. | 0 / 1 |
 | `compute_normalization_stats.py` | Measures per-channel mean/std over the fixed training split only and writes `data/train_normalization_stats.json`. Refuses to overwrite without `--force`; `--limit` is debug-only and may not write the canonical path. | 0 / 1 |
 | `verify_normalization_stats.py` | 92 checks: accumulator arithmetic on synthetic pixels, the committed artifact re-derived from its raw integers, preset-to-artifact equality, the incumbent presets, transform ordering, and the D4 policy. Reads no image, builds no model, touches no GPU. | 0 / 1 |
 
@@ -434,8 +482,8 @@ committed `baseline_cnn_history.csv` predates it and has 15 columns.
 4. Build the validation Dataset with `build_val_transform` and an unshuffled DataLoader.
 5. Run inference inside `deterministic_cudnn()` from `src/utils.py` — a context manager
    that saves both cuDNN flags, sets `deterministic=True` / `benchmark=False`, and
-   restores them in a `finally`. Error analysis and Grad-CAM import the same function. These flags
-   are process-wide, so restoring matters.
+   restores them in a `finally`. Error analysis, Grad-CAM, and standalone inference import
+   the same function. These flags are process-wide, so restoring matters.
 6. Compute metrics; print the confusion matrix, predicted vs actual positive rate, and
    the probability range.
 7. Write `<tag>_evaluation.json` including `"cudnn_deterministic": true`.
@@ -511,7 +559,8 @@ utils.py        (no internal deps)
    ├── metrics.py   (sklearn only)
    ├── trainer.py   (torch/numpy only)
    ├── error_analysis.py -> dataset, metrics, utils (matplotlib lazy in figure writers)
-   └── gradcam.py   (torch/numpy only)
+   ├── gradcam.py   (torch/numpy only)
+   └── predict.py   -> model, trainer, transforms, utils
 
 scripts/train_baseline.py            -> dataset, metrics, model, split, trainer,
                                         transforms, utils
@@ -526,6 +575,9 @@ scripts/generate_gradcam.py          -> error_analysis, gradcam, model, split, t
 scripts/verify_gradcam.py            -> error_analysis, gradcam, model, split, trainer,
                                         transforms, utils (+ subprocess to
                                         generate_gradcam.py)
+scripts/predict.py                   -> predict, trainer, utils
+scripts/verify_predict.py            -> error_analysis, model, predict, split, trainer,
+                                        transforms, utils (+ subprocess to predict.py)
 scripts/verify_data_pipeline.py      -> split, utils (+ dataset, transforms lazily)
 scripts/verify_model.py              -> model, utils
 scripts/verify_resnet18.py           -> model, trainer, utils (+ subprocess to
@@ -775,7 +827,7 @@ the single most important reproducibility decision in the repository.
 | Phase | Flags | Set by |
 |---|---|---|
 | **Training** | `cudnn.benchmark = True`, `cudnn.deterministic` left False | `src.utils.set_seed(seed)` — the default `deterministic=False` path |
-| **Evaluation** | `cudnn.deterministic = True`, `cudnn.benchmark = False` | `deterministic_cudnn()` in `src/utils.py` (shared with error analysis) |
+| **Evaluation** | `cudnn.deterministic = True`, `cudnn.benchmark = False` | `deterministic_cudnn()` in `src/utils.py` (shared with error analysis, Grad-CAM, and standalone inference) |
 
 Common to both: seed **42** for `random`, `numpy`, `PYTHONHASHSEED`, torch CPU, and all
 CUDA devices. `set_seed(..., deterministic=True)` additionally calls

@@ -1373,3 +1373,121 @@ No raw CAM arrays. No timestamps.
 .\.venv\Scripts\python.exe scripts\verify_gradcam.py
 .\.venv\Scripts\python.exe scripts\generate_gradcam.py --mode canonical
 ```
+
+---
+
+## Experiment 7 — Standalone Inference (Phase 8)
+
+**Status:** COMPLETE
+**Tag:** `pretrained_resnet18` (frozen checkpoint)
+**Kind:** operational verification. **Not** a training experiment. **Not** model
+selection. **Not** threshold tuning. **Not** test-set evaluation.
+**Record:** Implementation and documentation are included in this Phase 8 record
+revision. The checkpoint remains git-ignored by policy. No metrics or figure artifact
+was written. Production CLI writes no files.
+
+### Objective
+
+Provide the required standalone inference path: load a local saved checkpoint without
+retraining, accept one raw TIFF, apply the checkpoint's validation preprocessing, and
+print a human-readable prediction and score under deterministic cuDNN.
+
+### Scope
+
+One local image. Batch size 1. Default checkpoint
+`outputs/checkpoints/pretrained_resnet18_best.pt`. No directory mode, no batch mode, no
+Kaggle test traversal, no output-file flag, no threshold override, no config YAML path.
+
+### Architecture
+
+- `src/predict.py` is a side-effect-free library (no argparse, no printing on import, no
+  `__main__`, no YAML).
+- `scripts/predict.py` is the CLI.
+- `scripts/verify_predict.py` is the verification entry point.
+- `src/` has no CLI.
+
+### Checkpoint contract
+
+Rebuild uses `load_checkpoint(..., weights_only=True)`, architecture-only `build_model`,
+and `load_state_dict(..., strict=True)`. No `apply_initialization`, no download, no YAML
+fallback. Validation transform comes from checkpoint `config.data.normalization`.
+Canonical checkpoint:
+
+| Item | Value |
+|---|---|
+| Path | `outputs/checkpoints/pretrained_resnet18_best.pt` |
+| SHA-256 | `f388fdec7cfea69c05fd30b24b2164edb1a9d16cce1302776c3285a50f052dcf` |
+| Model | `resnet18` |
+| Epoch | 27 |
+| Parameters | 11,177,025 |
+| Normalisation | ImageNet |
+| Threshold | 0.5 from the checkpoint, not claimed optimal |
+
+### Image contract
+
+One `.tif` or `.tiff` (suffix compared case-insensitively), converted to RGB. Decoded
+size must be exactly 96×96. No resizing, cropping, padding, or TTA. Transformed tensor
+must be float32 `[3, 96, 96]`.
+
+### Batch-size-1 decision
+
+Canonical standalone batch size is 1. Forward uses `model.eval()`,
+`torch.inference_mode()`, and shared `deterministic_cudnn()`. Input `[1, 3, 96, 96]`;
+logits `[1, 1]`. Dummy batch padding is not used. Phase 6 measured that different batch
+shapes may select different deterministic cuDNN kernels, so batch-size-1 scores need not
+be byte-identical to validation batch-64/37 scores.
+
+### Output definitions
+
+| Field | Meaning |
+|---|---|
+| `logit` | raw one-logit model output |
+| `positive_probability` | sigmoid model score for the positive class |
+| `prediction` | `positive_probability >=` checkpoint threshold |
+| `predicted_class_score` | `p` if positive, otherwise `1-p` |
+| `margin` | distance from threshold |
+| positive description | metastatic tissue predicted in central 32x32 region |
+| negative description | metastatic tissue not predicted in central 32x32 region |
+
+There is no `confidence` schema field.
+
+### Verifier gates
+
+Python compilation PASS. `scripts/verify_predict.py` Gates A–G PASS. Canonical library
+device on this machine: CUDA (`cuda:0`). CPU and CUDA CLI paths PASS. Malformed
+input/checkpoint failures PASS. Protected checkpoint/Phase 6/Phase 7 hashes unchanged.
+Kaggle test images were not read. Production CLI wrote no files.
+
+### Exact measured deltas
+
+These are sanity comparisons against the locked Phase 6 predictions CSV, not exact
+parity, except the original batch-shape replay which is the same-shape check:
+
+| Comparison | Max \|logit\| | Max \|probability\| |
+|---|---|---|
+| Batch size 1 vs locked Phase 6 CSV | `0.0016756058` | `4.2915344e-06` |
+| Original batch-shape replay (64/64/37) | `1.7763568e-15` | `1.110223e-16` |
+
+Two independent CLI `--json` outputs were byte-identical.
+
+### Unsupported claims
+
+Model scores are not calibrated clinical probabilities. The threshold is taken from the
+checkpoint and is not claimed optimal. Batch-size-1 scores need not be byte-identical to
+validation batch-64/37 scores. The model receives the full 96×96 patch. This is
+classification, not segmentation or a causal explanation. No patient/slide-independent
+generalisation claim. No Kaggle test performance claim. Not deployment-ready clinical
+software.
+
+### Usage
+
+```powershell
+.\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif
+.\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif --json
+```
+
+Arguments: positional image path; `--checkpoint`; `--device {auto,cpu,cuda}`; `--json`.
+
+### Artifacts
+
+None. No new model result. No experiment metric. No output file.

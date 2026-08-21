@@ -362,28 +362,46 @@ only.
   `outputs/figures/pretrained_resnet18_gradcam_presentation_rank1.png`. Full record:
   `docs/EXPERIMENT_LOG.md` Experiment 6.
 
-## Phase 8 — Standalone Inference — NEXT
+## Phase 8 — Standalone Inference — COMPLETED
 
-- **Objective:** The required standalone inference path.
-- **Status: NEXT.** Design approved. Implementation not started. `src/predict.py` exists
-  as a placeholder and is deliberately retained.
-- **Core module:** `src/predict.py` (library location; remains side-effect-free).
-- **CLI entry point (future):** `scripts/predict.py`. CLI orchestration belongs in
-  `scripts/`, not in `src/`.
-- **Requirements:** load a local saved checkpoint without retraining; accept one raw
-  image; apply exactly the same preprocessing as validation; output a human-readable
-  prediction and score; run under deterministic cuDNN.
+- **Objective:** The required standalone inference path: load a local saved checkpoint
+  without retraining, accept one raw image, apply the checkpoint's validation
+  preprocessing, and print a human-readable prediction and score under deterministic
+  cuDNN.
+- **Status: COMPLETED.** Implementation and documentation are included in this Phase 8
+  record revision. No training. No new dependency. No config change. No metrics or
+  figure artifact. The checkpoint remains git-ignored by policy. Production CLI writes
+  no files. Kaggle test images were not read.
+- **Deliverables:**
+  - `src/predict.py` — side-effect-free library
+  - `scripts/predict.py` — CLI
+  - `scripts/verify_predict.py` — verification entry point
+- **Canonical checkpoint:** `outputs/checkpoints/pretrained_resnet18_best.pt`, SHA-256
+  `f388fdec7cfea69c05fd30b24b2164edb1a9d16cce1302776c3285a50f052dcf`. Model `resnet18`,
+  epoch 27, 11,177,025 parameters, ImageNet normalisation, threshold 0.5 from the
+  checkpoint (not claimed optimal).
+- **Contract:** `weights_only=True`, architecture-only `build_model`, `strict=True`. No
+  `apply_initialization`, no download, no YAML fallback. One `.tif` / `.tiff`, converted
+  to RGB, decoded size exactly 96×96. No resize, crop, pad, or TTA. `model.eval()`,
+  `torch.inference_mode()`, shared `deterministic_cudnn()`. Canonical batch size 1.
+- **Verification: PASS.** Python compilation PASS. Gates A–G PASS. Canonical library
+  device `cuda:0`. Batch-size-1 max |logit| delta vs locked Phase 6 CSV
+  `0.0016756058`; max |probability| delta `4.2915344e-06` (sanity, not exact parity).
+  Same-shape replay max logit delta `1.7763568e-15`; max probability delta
+  `1.110223e-16`. Two independent CLI `--json` outputs byte-identical. CPU and CUDA CLI
+  paths PASS. Malformed input/checkpoint failures PASS. Protected hashes unchanged.
+- **Follow-on:** Phase 9 README Finalization is NEXT.
 
-## Phase 9 — README Finalization — FUTURE
+## Phase 9 — README Finalization — NEXT
 
 - **Objective:** Bring the public README to submission quality.
-- **Status:** PARTIAL — a factual README exists; it must be updated as each experiment
-  produces results.
-- **Current state:** the README already carries Experiment 2 — the converged baseline
-  result, the comparison table, the cost figures, and the caveats. Those edits are
-  committed. Experiment 3 (dataset-specific normalisation: no practical improvement,
-  ImageNet retained) is recorded in this documentation pass. What remains is whatever
-  later experiments add.
+- **Status: NEXT.** A factual README exists and already records Experiments 2–4, error
+  analysis, Grad-CAM, and standalone inference. What remains is the submission-quality
+  pass.
+- **Current state:** the README already carries the converged baseline, dataset-specific
+  normalisation, pretrained ResNet18, error analysis, Grad-CAM, and the standalone
+  inference CLI. Those edits are in this Phase 8 record revision. What remains is
+  whatever the finalization pass still needs.
 
 ## Phase 10 — Presentation Finalization — FUTURE
 

@@ -6,11 +6,12 @@ competition. A patch is labelled positive when tumour tissue is present in its c
 32x32 region.
 
 **Status: pretrained ResNet18 complete. Canonical error analysis complete. Grad-CAM
-complete.** Best validation ROC-AUC so far: **0.997116** (`pretrained_resnet18`, epoch 27
-of 30). That figure, not 0.987654, is the current project reference. Error analysis and
-Grad-CAM are descriptive of the same validation split used to select that epoch — not an
-independent test, not cross-slide evidence, and not proof of spatial reliance. The
-standalone inference script is not implemented — see [Status](#status).
+complete. Standalone inference complete.** Best validation ROC-AUC so far: **0.997116**
+(`pretrained_resnet18`, epoch 27 of 30). That figure, not 0.987654, is the current
+project reference. Error analysis and Grad-CAM are descriptive of the same validation
+split used to select that epoch — not an independent test, not cross-slide evidence, and
+not proof of spatial reliance. Standalone inference is a local one-image CLI over a
+saved checkpoint; it is not clinical deployment.
 
 ## Dataset
 
@@ -227,6 +228,35 @@ The presentation figure is rank-1 of the four error groups only (confident/bound
 FP). It does not include TP/TN controls. Full record: `docs/EXPERIMENT_LOG.md` Experiment
 6. Figures: `outputs/figures/pretrained_resnet18_gradcam_*.png`.
 
+### Standalone inference (Phase 8)
+
+One local 96x96 `.tif` / `.tiff` patch, using the frozen epoch-27 checkpoint. The library
+rebuilds architecture only (`weights_only=True`, `strict=True`), applies the checkpoint's
+ImageNet validation transform, and forwards batch size 1 under `model.eval()`,
+`torch.inference_mode()`, and deterministic cuDNN. The CLI writes nothing to disk.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif
+.\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif --json
+```
+
+Arguments: positional image path; `--checkpoint`; `--device {auto,cpu,cuda}`; `--json`.
+There is no threshold override, config flag, directory mode, batch mode, or output-file
+flag.
+
+`logit` is the raw one-logit output. `positive_probability` is the sigmoid score for the
+positive class. `prediction` is `positive_probability >=` the checkpoint threshold (0.5
+here, not claimed optimal). `predicted_class_score` is `p` when the prediction is
+positive and `1-p` otherwise; it is not a schema field named confidence. `margin` is the
+distance from the threshold. Positive description: metastatic tissue predicted in
+central 32x32 region. Negative description: metastatic tissue not predicted in central
+32x32 region.
+
+Scores are not calibrated clinical probabilities. Batch-size-1 scores need not be
+byte-identical to validation batch-64/37 scores. The model receives the full 96x96
+patch. This is classification, not segmentation or a causal explanation, and it does
+not claim patient/slide-independent generalisation or Kaggle test performance.
+
 ### Reproducibility of these figures
 
 Training runs with `cudnn.benchmark=True`, letting cuDNN time several convolution
@@ -293,6 +323,7 @@ src/
   trainer.py             train/validate loops and checkpoint I/O
   error_analysis.py      Phase 6 identified batches, gates, figures
   gradcam.py             Phase 7 Grad-CAM primitive and descriptors
+  predict.py             Phase 8 standalone inference library (no CLI)
   eda_utils.py           helpers for the EDA notebook
 scripts/
   make_split.py          generate the split artifacts
@@ -307,6 +338,8 @@ scripts/
   verify_error_analysis.py  Phase 6 units, evaluator SHA regression, remainder smoke
   generate_gradcam.py    Phase 7 frozen-checkpoint Grad-CAM
   verify_gradcam.py      Phase 7 units, locked IDs, two-run smoke
+  predict.py             Phase 8 one-image CLI
+  verify_predict.py      Phase 8 gates A-G
 notebooks/01_eda.ipynb   exploratory data analysis
 ```
 
@@ -357,6 +390,13 @@ Grad-CAM of the frozen checkpoint (does not train; canonical mode refuses a subs
 .\.venv\Scripts\python.exe scripts\generate_gradcam.py --mode canonical
 ```
 
+Standalone inference of one local TIFF (does not train; writes no files):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif
+.\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif --json
+```
+
 Checkpoints are written to `outputs/checkpoints/` and are not committed.
 
 ## Status
@@ -366,8 +406,9 @@ CNN, dataset-specific normalisation (no practical improvement; ImageNet retained
 ImageNet-pretrained ResNet18 (practical improvement; new reference **0.997116**),
 descriptive error analysis of that model on the model-selection split (398 FN / 484 FP;
 rare low-texture positives were disproportionately difficult; coarse centre/border
-statistics did not separate errors), and Grad-CAM on 128 preregistered samples (no single
-consistent centre-concentration pattern on layer3; not spatial reliance).
+statistics did not separate errors), Grad-CAM on 128 preregistered samples (no single
+consistent centre-concentration pattern on layer3; not spatial reliance), and standalone
+inference of one local TIFF from the frozen checkpoint (batch size 1; not clinical
+deployment).
 
-Not yet implemented: threshold analysis, standalone `predict.py` inference path, Kaggle
-submission generation.
+Not yet implemented: threshold analysis, Kaggle submission generation.

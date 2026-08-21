@@ -28,6 +28,9 @@ re-deriving context. Every number here is measured or read directly from code an
   Commit subject uses the pre-resequence Phase 10 label; canonical current phase is
   Phase 7. The checkpoint remains git-ignored by policy. Canonical Grad-CAM artifacts
   are listed in section 4e.
+- **Phase 8 (standalone inference) implementation and documentation:** included in this
+  Phase 8 record revision. No metrics or figure artifact was written. The checkpoint
+  remains git-ignored by policy.
 - **Phase 3 implementation commit:** `934afcd2819faaa37a33ba9a564fe010755b7520`
   (`934afcd`) `Phase 3: Add converged baseline training controls`
 - **Phase 3 results and documentation:** `d66e2f50bbdf13fdfd9dba7d945a589cc359e16f`
@@ -111,9 +114,11 @@ The committed baseline is intact: `baseline_cnn_best.pt` still hashes to
 now **0.9971155347841053** (`pretrained_resnet18`, epoch 27).
 
 **Phase 6 — Error Analysis is COMPLETE and committed.** **Phase 7 Grad-CAM Analysis is
-COMPLETE and committed.** Phase 8 Standalone Inference is **NEXT**; design approved,
-implementation not started. Threshold analysis remains unnumbered **FUTURE** work,
-pending an explicit clinical error-cost objective, and is not approved.
+COMPLETE and committed.** **Phase 8 Standalone Inference is COMPLETE.** Implementation
+and documentation are included in this Phase 8 record revision. **Phase 9 README
+Finalization is NEXT.** Threshold analysis remains unnumbered **FUTURE** work, pending
+an explicit clinical error-cost objective, and is not approved. No training experiment
+is approved.
 
 **Phase 3 — Converged Baseline. Status: COMPLETE and committed.**
 
@@ -195,8 +200,26 @@ Verification precedes canonical generation:
 Observed wall-clock runtime reported for the canonical run: 25.6 s; runtime is not
 serialized in the canonical summary.
 
-**Phase 8 — Standalone Inference. Status: NEXT.** Design approved. Implementation not
-started. `src/predict.py` remains a placeholder. No training experiment is approved.
+**Phase 8 — Standalone Inference. Status: COMPLETE.**
+
+| Stage | Status |
+|---|---|
+| Protocol locked | **COMPLETE** |
+| `src/predict.py` + `scripts/predict.py` + `scripts/verify_predict.py` | **COMPLETE** |
+| Verification | **COMPLETE** — Python compilation PASS; `scripts/verify_predict.py` Gates A–G PASS |
+| Canonical library device | **`cuda:0`** on this machine |
+| Batch-1 vs locked Phase 6 CSV | max \|logit\| `0.0016756058`; max \|p\| `4.2915344e-06` (sanity, not exact parity) |
+| Same-shape replay | max \|logit\| `1.7763568e-15`; max \|p\| `1.110223e-16` |
+| Two CLI `--json` stdout | **byte-identical** |
+| CPU and CUDA CLI | **PASS** |
+| Malformed input/checkpoint failures | **PASS** |
+| Protected hashes | **unchanged** |
+| Kaggle test images | **not read** |
+| Production CLI file writes | **none** |
+| Documentation | **COMPLETE** — included in this Phase 8 record revision |
+| Training / config / metrics artifacts | **none** — not a training experiment |
+
+No training experiment is approved.
 
 ## 3. Current best result
 
@@ -359,6 +382,37 @@ and layer4 must not be combined.
 Code: `src/gradcam.py`, `scripts/generate_gradcam.py`, `scripts/verify_gradcam.py`.
 Full table: `docs/EXPERIMENT_LOG.md` Experiment 6.
 
+## 4f. Phase 8 standalone-inference record
+
+Operational verification of one-image inference from the frozen epoch-27 checkpoint. Not
+a training experiment, not model selection, not threshold tuning, and not test-set
+evaluation. No metrics or figure artifact was written. No checkpoint was modified.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif
+.\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif --json
+```
+
+Arguments: positional image path; `--checkpoint`; `--device {auto,cpu,cuda}`; `--json`.
+There is no threshold override, config flag, directory mode, batch mode, or output-file
+flag. Production CLI writes no files.
+
+Canonical checkpoint: `outputs/checkpoints/pretrained_resnet18_best.pt`, SHA-256
+`f388fdec7cfea69c05fd30b24b2164edb1a9d16cce1302776c3285a50f052dcf`. Model `resnet18`,
+epoch 27, 11,177,025 parameters, ImageNet normalisation, threshold 0.5 from the
+checkpoint (not claimed optimal).
+
+Python compilation PASS. Gates A–G PASS. Canonical library device `cuda:0`. Batch-size-1
+max absolute logit delta vs locked Phase 6 CSV **0.0016756058**; max absolute probability
+delta **4.2915344e-06** (sanity, not exact parity). Original batch-shape replay max logit
+delta **1.7763568e-15**; max probability delta **1.110223e-16**. Two independent CLI
+`--json` outputs byte-identical. CPU and CUDA CLI paths PASS. Malformed
+input/checkpoint failures PASS. Protected checkpoint/Phase 6/Phase 7 hashes unchanged.
+Kaggle test images were not read.
+
+Code: `src/predict.py`, `scripts/predict.py`, `scripts/verify_predict.py`. Full record:
+`docs/EXPERIMENT_LOG.md` Experiment 7.
+
 ## 5. Protocol that produced the current best result
 
 Experiment 4 (`pretrained_resnet18`). Confirmed by reading the config block recorded
@@ -486,7 +540,11 @@ epoch 27 on the model-selection split.
 artifacts, and documentation are included in this Phase 7 record revision. Descriptive
 Grad-CAM of 128 preregistered samples.
 
-**Phase 8 Standalone Inference is NEXT.** Design approved. Implementation not started.
+**Phase 8 Standalone Inference is COMPLETE.** Implementation and documentation are
+included in this Phase 8 record revision. One-image CLI from the frozen checkpoint;
+batch size 1; no file writes; not clinical deployment.
+
+**Phase 9 README Finalization is NEXT.**
 
 **No training experiment is approved.** Threshold analysis remains unnumbered **FUTURE**
 work pending an explicit clinical error-cost objective. It is not approved.
