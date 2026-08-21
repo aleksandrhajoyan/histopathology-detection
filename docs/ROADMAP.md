@@ -8,21 +8,21 @@ Phases are ordered. Every phase carries exactly one status marker:
 - **DEFERRED** — eligible on paper, explicitly not launched.
 - **FUTURE** — objectives only. No results are recorded until measured.
 
-Phase numbers were resequenced in this revision to insert the normalisation experiment and
-to place threshold tuning before error analysis. This file is the authority on current
-numbering. **Execution order is not the number order:** Phase 9 was intentionally completed
-before Phase 8. Threshold work remains FUTURE pending a clinical operating objective.
+This file is the authority on current numbering. The numbered headers below are the
+canonical phase list. Threshold analysis is unnumbered FUTURE work pending an explicit
+clinical error-cost objective. ResNet34 and EfficientNet-B0 are unnumbered
+deferred/optional model work, not numbered phases.
 
 ---
 
-## Phase 0 — Project scaffolding — COMPLETED
+## Phase 0 — Foundation — COMPLETED
 
 - **Objective:** Establish a professional repository skeleton.
 - **Commit:** `daa0377`.
 - **Deliverables:** git initialised; `.gitignore`; `pyproject.toml`; directory structure;
   placeholder modules. All Phase 0 placeholders were later deleted or implemented.
 
-## Phase 1 — Exploratory data analysis — COMPLETED
+## Phase 1 — EDA — COMPLETED
 
 - **Objective:** Establish verified facts about the dataset before any modelling.
 - **Deliverables:**
@@ -45,7 +45,7 @@ before Phase 8. Threshold work remains FUTURE pending a clinical operating objec
     authoritative statistics used by Phase 4 are a different, train-split-only
     measurement; see Phase 4 for the exact values.
 
-## Phase 2 — Data pipeline, baseline CNN, and infrastructure — COMPLETED
+## Phase 2 — Data Pipeline + Baseline CNN — COMPLETED
 
 - **Objective:** A verified, reproducible pipeline and a reference model.
 - **Commit:** `1b6d482`.
@@ -124,7 +124,7 @@ before Phase 8. Threshold work remains FUTURE pending a clinical operating objec
 
 ---
 
-## Phase 3 — Converged Baseline training — COMPLETED
+## Phase 3 — Converged Baseline — COMPLETED
 
 - **Objective:** Determine whether the baseline's 0.979271927 was set by the capacity of
   the 93,601-parameter network or merely by a 10-epoch budget at a constant learning rate.
@@ -198,7 +198,7 @@ Neither is part of Phase 3, and neither may be described using Phase 3's numbers
 
 ---
 
-## Phase 4 — Dataset-specific normalisation experiment — COMPLETED
+## Phase 4 — Dataset-Specific Normalization — COMPLETED
 
 - **Tag:** `dataset_normalized_baseline_cnn` (Experiment 3 in `docs/EXPERIMENT_LOG.md`).
 - **Objective:** Test whether normalising with the dataset's own channel statistics beats
@@ -259,7 +259,7 @@ This is not equivalence, not proof that normalisation never matters, and not pro
 ImageNet statistics are intrinsically better. Scope: this from-scratch baseline protocol
 only.
 
-## Phase 5 — Transfer learning: ResNet18 — COMPLETED
+## Phase 5 — Pretrained ResNet18 — COMPLETED
 
 - **Objective:** Test whether one complete ImageNet-pretrained ResNet18 modelling system
   beats the converged from-scratch BaselineCNN on the fixed validation split.
@@ -285,46 +285,13 @@ only.
 - **Deliverables:** checkpoint (git-ignored), history, summary, evaluation JSON. Full
   record in `docs/EXPERIMENT_LOG.md` Experiment 4. Never compared against 0.97927192701084.
 
-## Phase 6 — ResNet34 comparison — DEFERRED
-
-- **Objective:** Establish whether additional depth helps once ResNet18 is measured.
-  Escalate only if ResNet18 shows a real gain and does not appear capacity-limited.
-- **Status: DEFERRED.** Experiment 4 met the "real gain" criterion (delta +0.00946 vs
-  0.9876535381681399). Capacity-limited is **not** established: best epoch was 27 of 30
-  and late ROC-AUC was flat within ~2e-5 of 0.997115. Extra depth is currently less
-  informative than error analysis of the ResNet18 system. Do not launch without a new
-  explicit decision.
-- **If run, the comparison target is 0.9971155347841053**, not 0.9876535381681399.
-- **Deliverables:** checkpoint, metrics, and a three-way table: baseline CNN vs ResNet18 vs
-  ResNet34.
-
-## Phase 7 — EfficientNet-B0 (OPTIONAL) — FUTURE
-
-- **Objective:** A final architecture attempt if the ResNet results justify it.
-- **Status:** explicitly optional. Skip if ResNet18/34 already answer the question, to keep
-  the experiment count small and meaningful.
-
-## Phase 8 — Threshold tuning experiment — FUTURE
-
-- **Objective:** Move from the arbitrary 0.5 operating point to a justified one.
-- **Status: FUTURE.** Phase 9 was completed first on purpose. This phase still waits for a
-  clinical operating objective / error-cost. It is not started.
-- **Constraint:** starts only after that objective is chosen. Thresholds are selected on
-  validation only, **never** on test.
-- **Near-threshold fact from Phase 9 (not a Phase 8 result):** most errors were not
-  immediately adjacent to threshold 0.5. That does **not** claim that threshold movement
-  cannot help; larger movements remain untested.
-- **Deliverables:** ROC and precision-recall curves; F1-optimal and Youden thresholds; a
-  stated operating point with its clinical rationale.
-
-## Phase 9 — Error analysis — COMPLETED
+## Phase 6 — Error Analysis — COMPLETED
 
 - **Objective:** Characterise what the current best model (`pretrained_resnet18`) gets
   wrong, not just how often.
 - **Status: COMPLETED.** Canonical 44,005-patch analysis of epoch 27. Gate 0 PASS. Gate S
   same-shape replay PASS. Predictions CSV and error-summary JSON were byte-identical across
   two `--force` reruns. Evaluation, training, and checkpoint hashes were unchanged.
-- **Order:** executed **before** Phase 8. Numbering is unchanged.
 - **Target checkpoint:** `outputs/checkpoints/pretrained_resnet18_best.pt`, epoch 27.
   ROC-AUC **0.9971155347841053**. Confusion at untuned threshold 0.5:
   TN/FP/FN/TP **25698 / 484 / 398 / 17425**.
@@ -354,21 +321,22 @@ only.
   `5d3a2f1c…2394f4`; `outputs/metrics/pretrained_resnet18_error_summary.json` SHA-256
   `158ab4f7…142440`; 11 figures `outputs/figures/pretrained_resnet18_error_*.png`. No
   checkpoint modification.
-- **Follow-on:** Phase 10 Grad-CAM, using these deterministic gallery IDs, is COMPLETE.
+- **Follow-on:** Phase 7 Grad-CAM Analysis, using these deterministic gallery IDs, is
+  COMPLETE.
 
-## Phase 10 — Grad-CAM — COMPLETED
+## Phase 7 — Grad-CAM Analysis — COMPLETED
 
 - **Objective:** Descriptive positive-logit localization attribution on preregistered
   errors and controls of `pretrained_resnet18`. Not attention, segmentation, or causal
   proof.
 - **Status: COMPLETED.** Canonical 128 samples × 2 layers. Implementation, canonical
-  artifacts, and documentation are included in this Phase 10 record revision. No
+  artifacts, and documentation are included in this Phase 7 record revision. No
   training. The checkpoint remains git-ignored by policy.
 - **Target:** positive-class raw logit for every sample.
 - **Primary layer:** `layer3[-1].conv2`, 6×6. **Sensitivity:** `layer4[-1].conv2`, 3×3.
   Layers are not combined.
 - **Samples:** 16 each of confident/boundary FN, FP, TP, TN. 64 error IDs exactly
-  matched the four Phase 9 `rank_gallery` prefixes; 64 TP/TN controls matched the
+  matched the four Phase 6 `rank_gallery` prefixes; 64 TP/TN controls matched the
   preregistered margin/full-ID stable mergesort. Zero-CAMs were retained.
 - **Replay:** original validation batch window, size 64 for every selected ID. Max logit
   delta 7.105e-15; max probability delta 5.960e-08.
@@ -394,15 +362,19 @@ only.
   `outputs/figures/pretrained_resnet18_gradcam_presentation_rank1.png`. Full record:
   `docs/EXPERIMENT_LOG.md` Experiment 6.
 
-## Phase 11 — Standalone inference (`src/predict.py`) — FUTURE
+## Phase 8 — Standalone Inference — NEXT
 
 - **Objective:** The required standalone inference path.
-- **Status:** file exists as a placeholder and is deliberately retained.
-- **Requirements:** load saved weights without retraining; accept a raw image; apply
-  exactly the same preprocessing as validation; output a human-readable prediction and
-  confidence; run under deterministic cuDNN.
+- **Status: NEXT.** Design approved. Implementation not started. `src/predict.py` exists
+  as a placeholder and is deliberately retained.
+- **Core module:** `src/predict.py` (library location; remains side-effect-free).
+- **CLI entry point (future):** `scripts/predict.py`. CLI orchestration belongs in
+  `scripts/`, not in `src/`.
+- **Requirements:** load a local saved checkpoint without retraining; accept one raw
+  image; apply exactly the same preprocessing as validation; output a human-readable
+  prediction and score; run under deterministic cuDNN.
 
-## Phase 12 — README finalisation — FUTURE
+## Phase 9 — README Finalization — FUTURE
 
 - **Objective:** Bring the public README to submission quality.
 - **Status:** PARTIAL — a factual README exists; it must be updated as each experiment
@@ -413,7 +385,7 @@ only.
   ImageNet retained) is recorded in this documentation pass. What remains is whatever
   later experiments add.
 
-## Phase 13 — Presentation — FUTURE
+## Phase 10 — Presentation Finalization — FUTURE
 
 - **Objective:** 10 minutes plus 2 minutes Q&A, scheduled for **2 September**.
 - **Required pillars:** Problem & Data; Data Preprocessing; Baseline Model; Final
@@ -422,9 +394,47 @@ only.
   transfer learning -> validate improvement -> analyse errors -> final model.
 - **Working notes:** `docs/PRESENTATION_NOTES.md`, organised slide by slide.
 
-## Phase 14 — MLOps cleanup (OPTIONAL) — FUTURE
+## Phase 11 — Optional MLOps / Cleanup — FUTURE
 
 - **Objective:** Only what submission requires.
 - **Status:** deliberately deprioritised.
 - **Candidates if needed:** Kaggle submission generation into `outputs/submissions/`;
   installing the already-configured ruff/black/isort; a minimal test suite.
+
+## Deferred / optional model work
+
+These are not numbered phases. They remain eligible only after an explicit new decision.
+
+### ResNet34 comparison — DEFERRED
+
+- **Objective:** Establish whether additional depth helps once ResNet18 is measured.
+  Escalate only if ResNet18 shows a real gain and does not appear capacity-limited.
+- **Status: DEFERRED.** Experiment 4 met the "real gain" criterion (delta +0.00946 vs
+  0.9876535381681399). Capacity-limited is **not** established: best epoch was 27 of 30
+  and late ROC-AUC was flat within ~2e-5 of 0.997115. Extra depth is currently less
+  informative than the completed error analysis and Grad-CAM of the ResNet18 system. Do
+  not launch without a new explicit decision.
+- **If run, the comparison target is 0.9971155347841053**, not 0.9876535381681399.
+- **Deliverables:** checkpoint, metrics, and a three-way table: baseline CNN vs ResNet18 vs
+  ResNet34.
+
+### EfficientNet-B0 — OPTIONAL / FUTURE
+
+- **Objective:** A final architecture attempt if the ResNet results justify it.
+- **Status:** explicitly optional. Skip if ResNet18/34 already answer the question, to keep
+  the experiment count small and meaningful.
+
+## Future threshold analysis
+
+Unnumbered FUTURE work. Not approved. Not the next project phase.
+
+- **Objective:** Move from the arbitrary 0.5 operating point to a justified one.
+- **Status: FUTURE.** Threshold analysis remains unnumbered FUTURE work pending an
+  explicit clinical error-cost objective. It is not started.
+- **Constraint:** starts only after that objective is chosen. Thresholds are selected on
+  validation only, **never** on test.
+- **Near-threshold fact from Phase 6 (not a threshold-analysis result):** most errors
+  were not immediately adjacent to threshold 0.5. That does **not** claim that threshold
+  movement cannot help; larger threshold movements remain untested.
+- **Deliverables:** ROC and precision-recall curves; F1-optimal and Youden thresholds; a
+  stated operating point with its clinical rationale.

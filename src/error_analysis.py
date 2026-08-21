@@ -5,7 +5,7 @@ pretrained weights, and does not change ``HistopathologyDataset``. The analysis 
 wraps that class so each sample carries its ``id`` next to the tensor. Aggregate metrics
 cannot prove that pairing; Gate S does.
 
-Phase 9 is descriptive analysis of the model-selection split, not a new test set and not
+Phase 6 is descriptive analysis of the model-selection split, not a new test set and not
 threshold tuning.
 """
 

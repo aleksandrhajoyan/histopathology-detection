@@ -443,7 +443,8 @@ reliance. Threshold remains **0.5, untuned**.
   That does **not** distinguish shortcut learning from genuinely easy empty-background
   negatives.
 - Most errors were not immediately adjacent to 0.5 (margin <0.05: 114 samples, 57 errors).
-  Larger threshold movements are Phase 8 and remain untested.
+  Larger threshold movements remain untested. Threshold analysis remains unnumbered
+  FUTURE work pending an explicit clinical error-cost objective.
 - Four galleries exist (confident/boundary × FN/FP). No TP/TN “representative” gallery.
 
 ---
@@ -479,7 +480,8 @@ Keep this slide short (~45–60 s) so Slide 10 still fits the 10-minute total.
 ## Slide 10 — Conclusions
 
 **Status: training results, descriptive error analysis, and Grad-CAM are measured.
-The operating point still waits for a clinical error-cost (Phase 8; not approved).**
+The operating point still waits for a clinical error-cost (unnumbered FUTURE threshold
+analysis; not approved).**
 
 Established by measurement:
 - **A 93,601-parameter CNN trained from scratch reaches validation ROC-AUC 0.987654** on
@@ -504,8 +506,8 @@ Established by measurement:
   attribution, not spatial reliance.
 
 Still to fill in:
-- The chosen operating point and its clinical rationale (Phase 8; waits for an error-cost;
-  not approved).
+- The chosen operating point and its clinical rationale (threshold analysis remains
+  unnumbered FUTURE work pending an explicit clinical error-cost; not approved).
 - Whether additional depth (ResNet34) is worth it.
 - What would be done next with more compute.
 
@@ -524,8 +526,8 @@ Still to fill in:
   variance unknown; does not decide pretrained-ResNet preprocessing.
 - Training-run variance has never been estimated: no experiment has been repeated at a
   second seed.
-- The 0.5 threshold is untuned. Phase 9: most errors were not immediately adjacent to it;
-  larger movements remain untested (Phase 8).
+- The 0.5 threshold is untuned. Phase 6: most errors were not immediately adjacent to it;
+  larger threshold movements remain untested.
 - Error analysis is of the model-selection split, not a held-out confirmation set.
 
 ---
@@ -601,7 +603,7 @@ Likely questions and the measured answers:
 - **"Is your validation trustworthy?"** It may be optimistic. There is no patient or slide
   identifier in this dataset, so whether same-slide patches span the split cannot be
   checked, and the split does not measure independent cross-slide generalisation. No
-  cross-slide claim is made, and no grouping was invented. Phase 9 analysed that same
+  cross-slide claim is made, and no grouping was invented. Phase 6 analysed that same
   split; it is not a second confirmation set.
 - **"Did you prove a blank-background shortcut?"** No. Low-texture negatives were easier
   for this selected system on this split (FP 3/1,292 vs 481/24,890). That does not
@@ -609,8 +611,8 @@ Likely questions and the measured answers:
   empty-background negatives. Low-texture positives were rare (21/17,823) and
   disproportionately FN (12/21). n=21 is too small for a cause claim.
 - **"Should you just move the 0.5 threshold?"** Most errors were not immediately adjacent
-  to 0.5. Larger movements are Phase 8, need a clinical error-cost, and remain untested.
-  Do not claim they cannot help.
+  to 0.5. Larger movements remain untested, need a clinical error-cost, and are
+  unnumbered FUTURE threshold analysis. Do not claim they cannot help.
 - **"Where is the Grad-CAM mass?"** On layer3 there was no single consistent
   concentration in the central 32×32. Group distributions overlapped; centre peaks were
   uncommon. That is not spatial reliance and not “where the model looks.” layer4 is a

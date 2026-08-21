@@ -1,4 +1,4 @@
-"""Phase 9 error analysis of a frozen checkpoint on the validation split.
+"""Phase 6 error analysis of a frozen checkpoint on the validation split.
 
 Trains nothing. Does not download ImageNet weights. Does not tune the threshold.
 

@@ -14,17 +14,20 @@ re-deriving context. Every number here is measured or read directly from code an
   the commit that introduces it; run `git log -1 --oneline` for its SHA. The three
   `pretrained_resnet18_*` metrics files are tracked in that commit. The checkpoint
   remains git-ignored.
-- **Phase 9 implementation:** `1502df0d3bf271da6bf56d6069a6213e2fb4ed39`
-  (`1502df0`) `Phase 9: Add reproducible error analysis pipeline`
-- **Phase 9 results and documentation:** committed by the revision that contains this file,
-  subject `Phase 9: Record pretrained ResNet18 error analysis`. A file cannot record the
-  hash of the commit that introduces it; run `git log -1 --oneline` for its SHA. The
-  predictions CSV, error-summary JSON, and 11 error-analysis figures are tracked in that
-  commit. The checkpoint remains git-ignored.
-- **Phase 10 implementation, canonical Grad-CAM, and documentation:** included in this
-  Phase 10 record revision. A file cannot record the hash of the commit that introduces
-  it; run `git log -1 --oneline` for its SHA. The checkpoint remains git-ignored by
-  policy. Canonical Grad-CAM artifacts are listed in section 4e.
+- **Phase 6 (error analysis) implementation:** `1502df0d3bf271da6bf56d6069a6213e2fb4ed39`
+  (`1502df0`) `Phase 9: Add reproducible error analysis pipeline`.
+  Commit subject uses the pre-resequence Phase 9 label; canonical current phase is Phase 6.
+- **Phase 6 results and documentation:** `f4a2355a6e146279d252b375704fa1ea35680b39`
+  (`f4a2355`) `Phase 9: Record pretrained ResNet18 error analysis`.
+  Commit subject uses the pre-resequence Phase 9 label; canonical current phase is Phase 6.
+  The predictions CSV, error-summary JSON, and 11 error-analysis figures are tracked in
+  that commit. The checkpoint remains git-ignored.
+- **Phase 7 (Grad-CAM) implementation, canonical artifacts, and documentation:**
+  `9218c5ec76a5b3bf3746181c9b6e0d6703785951` (`9218c5e`)
+  `Phase 10: Add deterministic Grad-CAM analysis`.
+  Commit subject uses the pre-resequence Phase 10 label; canonical current phase is
+  Phase 7. The checkpoint remains git-ignored by policy. Canonical Grad-CAM artifacts
+  are listed in section 4e.
 - **Phase 3 implementation commit:** `934afcd2819faaa37a33ba9a564fe010755b7520`
   (`934afcd`) `Phase 3: Add converged baseline training controls`
 - **Phase 3 results and documentation:** `d66e2f50bbdf13fdfd9dba7d945a589cc359e16f`
@@ -107,9 +110,10 @@ The committed baseline is intact: `baseline_cnn_best.pt` still hashes to
 **Phase 4 is COMPLETE and committed.** **Phase 5 is COMPLETE.** The project reference is
 now **0.9971155347841053** (`pretrained_resnet18`, epoch 27).
 
-**Phase 9 — Error analysis is COMPLETE and committed.** **Phase 10 Grad-CAM is COMPLETE.**
-Phase 8 threshold tuning remains **FUTURE**. Phase 9 was executed before Phase 8 on
-purpose. Threshold work is not approved.
+**Phase 6 — Error Analysis is COMPLETE and committed.** **Phase 7 Grad-CAM Analysis is
+COMPLETE and committed.** Phase 8 Standalone Inference is **NEXT**; design approved,
+implementation not started. Threshold analysis remains unnumbered **FUTURE** work,
+pending an explicit clinical error-cost objective, and is not approved.
 
 **Phase 3 — Converged Baseline. Status: COMPLETE and committed.**
 
@@ -156,7 +160,7 @@ superseded it.
 | ResNet18 result | **0.9971155347841053** |
 | Commit | **DONE** — this revision, subject `Phase 5: Record pretrained ResNet18 results` |
 
-**Phase 9 — Error analysis. Status: COMPLETE.**
+**Phase 6 — Error Analysis. Status: COMPLETE and committed.**
 
 | Stage | Status |
 |---|---|
@@ -167,19 +171,19 @@ superseded it.
 | Canonical 44,005-patch run | **COMPLETE** — Gate 0 PASS, Gate S same-shape replay PASS |
 | Second `--force` rerun | **COMPLETE** — predictions CSV and error-summary JSON byte-identical |
 | Canonical result | **YES** — descriptive analysis of epoch 27 on the model-selection split |
-| Commit | **DONE** — `1502df0` (implementation) and this revision, subject `Phase 9: Record pretrained ResNet18 error analysis` |
+| Commit | **DONE** — `1502df0` (implementation) and `f4a2355` (results), subject `Phase 9: Record pretrained ResNet18 error analysis`. Commit subject uses the pre-resequence Phase 9 label; canonical current phase is Phase 6. |
 
-**Phase 10 — Grad-CAM. Status: COMPLETE.**
+**Phase 7 — Grad-CAM Analysis. Status: COMPLETE and committed.**
 
 | Stage | Status |
 |---|---|
 | Protocol locked | **COMPLETE** |
 | `src/gradcam.py` + `scripts/generate_gradcam.py` + `scripts/verify_gradcam.py` | **COMPLETE** |
-| Verification | **COMPLETE** — `scripts/verify_gradcam.py` exit 0 (synthetic CAM, hooks, offline rebuild, 64 Phase 9 error IDs + 64 TP/TN controls, two byte-identical smokes) |
+| Verification | **COMPLETE** — `scripts/verify_gradcam.py` exit 0 (synthetic CAM, hooks, offline rebuild, 64 Phase 6 error IDs + 64 TP/TN controls, two byte-identical smokes) |
 | Canonical 128 × 2 run | **COMPLETE** — exit 0, 256 rows, batch size 64 |
 | Canonical result | **YES** — descriptive attribution on the model-selection split |
-| Documentation | **COMPLETE** — included in this Phase 10 record revision |
-| Commit | **this revision** |
+| Documentation | **COMPLETE** — included in this Phase 7 record revision |
+| Commit | **DONE** — `9218c5e`, subject `Phase 10: Add deterministic Grad-CAM analysis`. Commit subject uses the pre-resequence Phase 10 label; canonical current phase is Phase 7. |
 
 Verification precedes canonical generation:
 
@@ -190,6 +194,9 @@ Verification precedes canonical generation:
 
 Observed wall-clock runtime reported for the canonical run: 25.6 s; runtime is not
 serialized in the canonical summary.
+
+**Phase 8 — Standalone Inference. Status: NEXT.** Design approved. Implementation not
+started. `src/predict.py` remains a placeholder. No training experiment is approved.
 
 ## 3. Current best result
 
@@ -261,7 +268,7 @@ Checkpoint verification (measured): loads with `weights_only=True` and `strict=T
 `ResNet18_Weights.IMAGENET1K_V1`, scheduler state present (`T_max=30`, `eta_min=1e-06`,
 `last_epoch=26`).
 
-## 4d. Phase 9 error-analysis artifacts
+## 4d. Phase 6 error-analysis artifacts
 
 Descriptive analysis of the **same 44,005 validation patches used to select epoch 27**.
 Not independent confirmation. Not cross-slide evidence. Threshold remains 0.5, untuned.
@@ -295,16 +302,17 @@ descriptive follow-up to preregistered counts; it does not identify a cause.
 
 Near-threshold (margin cuts 0.0001 / 0.001 / 0.01 / 0.05): 0/0, 4/1, 21/10, 114/57
 samples/errors. Most errors were not immediately adjacent to threshold 0.5. Larger
-threshold movements are Phase 8 and remain untested.
+threshold movements remain untested. Threshold analysis remains unnumbered FUTURE work
+pending an explicit clinical error-cost objective.
 
 Centre/border: FN vs TP and FP vs TN centre-minus-border distributions overlap and both
 cross zero. Coarse summaries provide no clear separable signature. Those summaries are
-not localization attribution. Phase 10 Grad-CAM is the attribution analysis.
+not localization attribution. Phase 7 Grad-CAM Analysis is the attribution analysis.
 
 Galleries: four deterministic ranked prefixes (confident FN/FP, boundary FN/FP). No
 manual selection. No TP/TN “representative” gallery.
 
-## 4e. Phase 10 Grad-CAM artifacts
+## 4e. Phase 7 Grad-CAM artifacts
 
 Descriptive positive-logit Grad-CAM of the **same validation split used to select epoch
 27**. Not independent confirmation. Not cross-slide evidence. Not attention, segmentation,
@@ -324,13 +332,13 @@ windows batch size 64. Max logit delta **7.105e-15**; max probability delta
 
 | Path | Content | Git |
 |---|---|---|
-| `outputs/metrics/pretrained_resnet18_gradcam_metrics.csv` | 256 sample×layer rows; SHA-256 `8b05f5a42a3980e436c476d4297fc9c19408036aaf5caf544f2a02a1fc30bbaa` | this revision |
-| `outputs/metrics/pretrained_resnet18_gradcam_summary.json` | provenance, ordered IDs, group summaries; SHA-256 `4a2cca439000a3a9c71810eb3d32e972f6b057bf0a65720601f07280554ecd45` | this revision |
-| `outputs/figures/pretrained_resnet18_gradcam_gallery_fn_confident.png` | primary layer3 gallery; SHA-256 `28e41626eafede395988c02d214a56a9848aaeb7873370ec00e907cdcd349ecd` | this revision |
-| `outputs/figures/pretrained_resnet18_gradcam_gallery_fn_boundary.png` | primary layer3 gallery; SHA-256 `3f11857ccc39a1d43039dd60cb483ad28560df04ca3bfbda01984a8e0353c6a5` | this revision |
-| `outputs/figures/pretrained_resnet18_gradcam_gallery_fp_confident.png` | primary layer3 gallery; SHA-256 `81bf7c0ce3532d9ef80e854bd3a656704bd1d4644e3725fe51e419598018b5e7` | this revision |
-| `outputs/figures/pretrained_resnet18_gradcam_gallery_fp_boundary.png` | primary layer3 gallery; SHA-256 `8767f0481a9567dcb1b60e23e2adf2852e891de9d38fbba041c6aa8b525f6227` | this revision |
-| `outputs/figures/pretrained_resnet18_gradcam_presentation_rank1.png` | rank-1 of four error groups only; SHA-256 `0af815b05f56875f36a18f09873a38d95d58cea59614d6bdcbd53303eaa7c2bf` | this revision |
+| `outputs/metrics/pretrained_resnet18_gradcam_metrics.csv` | 256 sample×layer rows; SHA-256 `8b05f5a42a3980e436c476d4297fc9c19408036aaf5caf544f2a02a1fc30bbaa` | committed |
+| `outputs/metrics/pretrained_resnet18_gradcam_summary.json` | provenance, ordered IDs, group summaries; SHA-256 `4a2cca439000a3a9c71810eb3d32e972f6b057bf0a65720601f07280554ecd45` | committed |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fn_confident.png` | primary layer3 gallery; SHA-256 `28e41626eafede395988c02d214a56a9848aaeb7873370ec00e907cdcd349ecd` | committed |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fn_boundary.png` | primary layer3 gallery; SHA-256 `3f11857ccc39a1d43039dd60cb483ad28560df04ca3bfbda01984a8e0353c6a5` | committed |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fp_confident.png` | primary layer3 gallery; SHA-256 `81bf7c0ce3532d9ef80e854bd3a656704bd1d4644e3725fe51e419598018b5e7` | committed |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fp_boundary.png` | primary layer3 gallery; SHA-256 `8767f0481a9567dcb1b60e23e2adf2852e891de9d38fbba041c6aa8b525f6227` | committed |
+| `outputs/figures/pretrained_resnet18_gradcam_presentation_rank1.png` | rank-1 of four error groups only; SHA-256 `0af815b05f56875f36a18f09873a38d95d58cea59614d6bdcbd53303eaa7c2bf` | committed |
 
 The four gallery figures are primary `layer3[-1].conv2` overlays only. No layer4 gallery
 figures were generated.
@@ -471,19 +479,20 @@ are not attributed to normalisation.
 Phase 5 is complete. New project reference: **0.9971155347841053**. This is a
 **system-level** improvement, not an isolated pretraining or architecture effect.
 
-**Phase 9 is COMPLETE and committed.** Descriptive error analysis of epoch 27 on the
-model-selection split.
+**Phase 6 Error Analysis is COMPLETE and committed.** Descriptive error analysis of
+epoch 27 on the model-selection split.
 
-**Phase 10 is COMPLETE.** Implementation, canonical artifacts, and documentation are
-included in this Phase 10 record revision. Descriptive Grad-CAM of 128 preregistered
-samples. No next project phase is assigned.
+**Phase 7 Grad-CAM Analysis is COMPLETE and committed.** Implementation, canonical
+artifacts, and documentation are included in this Phase 7 record revision. Descriptive
+Grad-CAM of 128 preregistered samples.
 
-**Locked order. No new training experiments. Threshold tuning is not approved.**
+**Phase 8 Standalone Inference is NEXT.** Design approved. Implementation not started.
 
-1. Threshold tuning (Phase 8) remains **FUTURE** until a clinical objective / error-cost
-   is chosen. It is not approved.
-2. **ResNet34 is deferred.** Extra depth is currently less informative than the completed
-   spatial attribution analysis of the ResNet18 system.
+**No training experiment is approved.** Threshold analysis remains unnumbered **FUTURE**
+work pending an explicit clinical error-cost objective. It is not approved.
+
+1. **ResNet34 remains deferred.** Extra depth is currently less informative than the
+   completed spatial attribution analysis of the ResNet18 system.
 
 No training may start without approval. The Kaggle test set remains unused.
 
@@ -658,9 +667,10 @@ evaluation JSON.
   been repeated at a second seed, so the run-to-run spread of validation ROC-AUC is
   unknown. This remains the main limitation of the single-seed Phase 4 comparison.
 - **The threshold is untuned.** The recall gain (0.839 -> 0.922) is a by-product of better
-  ranking, not of a chosen operating point. Threshold selection is its own phase (Phase 8)
-  and must use validation only. Phase 9 found most errors were not immediately adjacent to
-  0.5; that does not claim larger threshold movements cannot help.
+  ranking, not of a chosen operating point. Threshold analysis remains unnumbered FUTURE
+  work pending an explicit clinical error-cost objective and must use validation only.
+  Phase 6 found most errors were not immediately adjacent to 0.5; that does not claim
+  larger threshold movements cannot help.
 - **Shortcut-learning risk is not proven.** On this split, low-texture negatives were
   easier for the selected system (FP RR 0.1201541). That does not distinguish shortcut
   learning from correct recognition of genuinely easy empty-background negatives.

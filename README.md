@@ -210,11 +210,11 @@ Cost: **73.62 min**, **1,688 MiB** peak reserved VRAM. Early stopping did not fi
 streak 3 against patience 7). Protocol and limitations: `docs/EXPERIMENT_LOG.md`
 Experiment 4.
 
-### Grad-CAM (Phase 10)
+### Grad-CAM (Phase 7)
 
 Attribution analysis of the frozen epoch-27 checkpoint, not a training experiment and not
 a change to the 0.997116 reference. Positive-class raw logit; primary layer
-`layer3[-1].conv2` (6x6); 128 preregistered samples (64 locked Phase 9 errors plus 64
+`layer3[-1].conv2` (6x6); 128 preregistered samples (64 locked Phase 6 errors plus 64
 TP/TN controls). 256 rows; batch-window replay size 64. The four gallery figures are
 primary layer3 overlays only.
 
@@ -291,8 +291,8 @@ src/
   model.py               BaselineCNN and ResNet18 registry (architecture-only build)
   metrics.py             ROC-AUC, accuracy, precision, recall, F1, confusion matrix
   trainer.py             train/validate loops and checkpoint I/O
-  error_analysis.py      Phase 9 identified batches, gates, figures
-  gradcam.py             Phase 10 Grad-CAM primitive and descriptors
+  error_analysis.py      Phase 6 identified batches, gates, figures
+  gradcam.py             Phase 7 Grad-CAM primitive and descriptors
   eda_utils.py           helpers for the EDA notebook
 scripts/
   make_split.py          generate the split artifacts
@@ -303,10 +303,10 @@ scripts/
   compute_normalization_stats.py  measure train-only channel statistics
   verify_normalization_stats.py   92 checks on those statistics and the preset
   verify_resnet18.py     Phase 5 ResNet18 construction, init/rebuild, VRAM, subset smoke
-  analyze_errors.py      Phase 9 frozen-checkpoint error analysis
-  verify_error_analysis.py  Phase 9 units, evaluator SHA regression, remainder smoke
-  generate_gradcam.py    Phase 10 frozen-checkpoint Grad-CAM
-  verify_gradcam.py      Phase 10 units, locked IDs, two-run smoke
+  analyze_errors.py      Phase 6 frozen-checkpoint error analysis
+  verify_error_analysis.py  Phase 6 units, evaluator SHA regression, remainder smoke
+  generate_gradcam.py    Phase 7 frozen-checkpoint Grad-CAM
+  verify_gradcam.py      Phase 7 units, locked IDs, two-run smoke
 notebooks/01_eda.ipynb   exploratory data analysis
 ```
 

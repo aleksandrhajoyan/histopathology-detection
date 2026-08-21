@@ -1,4 +1,4 @@
-"""Verification gates for Phase 9 error analysis.
+"""Verification gates for Phase 6 error analysis.
 
 Trains nothing. Does not launch the canonical 44,005-patch run.
 
@@ -592,7 +592,7 @@ def main() -> int:
     paths = get_paths(Path(__file__).parent)
 
     print("=" * 74)
-    print("PHASE 9 ERROR ANALYSIS VERIFICATION")
+    print("PHASE 6 ERROR ANALYSIS VERIFICATION")
     print("=" * 74)
 
     check_units()
@@ -626,7 +626,7 @@ def main() -> int:
         for item in failures:
             print("  -", item)
         return 1
-    print("All Phase 9 verification checks passed.")
+    print("All Phase 6 verification checks passed.")
     print("Canonical 44,005-patch error analysis is NOT launched by this script.")
     return 0
 

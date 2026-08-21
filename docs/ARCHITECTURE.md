@@ -35,8 +35,8 @@ histopathologic-cancer-detection/
 │   │   ├── baseline_cnn_best.pt      sha256 8123effd…e44d64b
 │   │   └── converged_baseline_cnn_best.pt
 │   │                                 sha256 bd683b12…2cebfd6e
-│   ├── figures/                      [committed] EDA 01..06 *.png; Phase 9 error_*.png;
-│   │                                 Phase 10 gradcam_*.png
+│   ├── figures/                      [committed] EDA 01..06 *.png; Phase 6 error_*.png;
+│   │                                 Phase 7 gradcam_*.png
 │   ├── logs/                         [.gitkeep only]
 │   ├── metrics/                      [committed]
 │   │   ├── baseline_cnn_history.csv
@@ -65,10 +65,10 @@ histopathologic-cancer-detection/
 │   ├── evaluate_baseline.py
 │   ├── verify_converged_training.py
 │   ├── verify_resnet18.py            Phase 5 construction, init/rebuild, VRAM, subset smoke
-│   ├── analyze_errors.py             Phase 9; frozen-checkpoint error analysis
-│   ├── verify_error_analysis.py      Phase 9 gates, evaluator SHA regression, subset smoke
-│   ├── generate_gradcam.py           Phase 10; frozen-checkpoint Grad-CAM
-│   ├── verify_gradcam.py             Phase 10 units, locked IDs, two-run smoke
+│   ├── analyze_errors.py             Phase 6; frozen-checkpoint error analysis
+│   ├── verify_error_analysis.py      Phase 6 gates, evaluator SHA regression, subset smoke
+│   ├── generate_gradcam.py           Phase 7; frozen-checkpoint Grad-CAM
+│   ├── verify_gradcam.py             Phase 7 units, locked IDs, two-run smoke
 │   ├── compute_normalization_stats.py  Phase 4; measures the train-only statistics
 │   └── verify_normalization_stats.py   Phase 4; verifies them and the preset
 │
@@ -82,10 +82,10 @@ histopathologic-cancer-detection/
 │   ├── model.py
 │   ├── metrics.py
 │   ├── trainer.py
-│   ├── error_analysis.py             Phase 9; identified batches, gates, figures; COMPLETE
-│   ├── gradcam.py                    Phase 10; Grad-CAM primitive and descriptors; COMPLETE
+│   ├── error_analysis.py             Phase 6; identified batches, gates, figures; COMPLETE
+│   ├── gradcam.py                    Phase 7; Grad-CAM primitive and descriptors; COMPLETE
 │   ├── eda_utils.py
-│   └── predict.py                    Placeholder; standalone inference, NOT implemented
+│   └── predict.py                    Placeholder; Phase 8 standalone inference, NOT implemented
 │
 ├── train/                            [ignored] 220,025 raw TIFF
 ├── test/                             [ignored] 57,458 raw TIFF
@@ -227,7 +227,7 @@ is what makes the artifact byte-reproducible. The rational final step removes th
   `roc_auc = NaN` rather than raising when only one class is present.
 
 ### `src/error_analysis.py`
-Library for Phase 9. No CLI, no training, no ImageNet download, no `apply_initialization`.
+Library for Phase 6. No CLI, no training, no ImageNet download, no `apply_initialization`.
 `IdentifiedAnalysisDataset` wraps `HistopathologyDataset` so `id` travels with the batch.
 Gate 0 compares full-split metrics to the committed evaluation JSON. Gate S replays the
 **same original inference batch shape** (configured 64; last remainder 37 on 44,005 rows)
@@ -239,7 +239,7 @@ and 11 `outputs/figures/pretrained_resnet18_error_*.png`. Scientific conclusions
 `docs/EXPERIMENT_LOG.md` Experiment 5, not here.
 
 ### `src/gradcam.py`
-Library for Phase 10. No CLI, no training, no optimizer, no ImageNet download, no
+Library for Phase 7. No CLI, no training, no optimizer, no ImageNet download, no
 `apply_initialization`. Manual Grad-CAM: eval mode, forward-hook activations, tensor
 gradient hook (not a module full-backward hook), channel weights as spatial means of
 gradients, ReLU of the weighted sum, explicit all-zero handling, max-normalize the
@@ -281,8 +281,9 @@ uses is part of that experiment's definition.
 Helpers for `notebooks/01_eda.ipynb`, including `save_figure(fig, name, figures_dir, dpi)`.
 
 ### `src/predict.py`
-Placeholder. Reserved filename for the required standalone inference entry point.
-Not implemented.
+Placeholder. Reserved filename for the Phase 8 standalone-inference core module.
+Not implemented. `src/` remains side-effect-free; a future `scripts/predict.py` CLI
+will orchestrate this library. Design approved; implementation not started.
 
 ## 3. Scripts
 
@@ -295,10 +296,10 @@ Not implemented.
 | `evaluate_baseline.py` | Evaluates a saved checkpoint on the validation split under deterministic cuDNN. Trains nothing. | 0 |
 | `verify_converged_training.py` | Smoke test for the scheduler, early stopping, and extended checkpoint. Cleans up its own artifacts unless `--keep`. | 0 / 1 |
 | `verify_resnet18.py` | Phase 5 gates: registry, 1-logit head, no-download rebuild, IMAGENET1K_V1 provenance, checkpoint round-trip, CPU/CUDA, batch-64 VRAM probe, subset smoke. Does not launch the 30-epoch run. | 0 / 1 |
-| `analyze_errors.py` | Phase 9 error analysis of a frozen checkpoint. Ids travel with the batch. Canonical Gate 0 is mandatory on the full split; `--limit-val` is smoke-only and cannot use the canonical tag. Canonical `pretrained_resnet18` run is COMPLETE (Gate 0 and Gate S PASS). | 0 / 1 |
-| `verify_error_analysis.py` | Phase 9 gates: synthetic units, CSV round-trip, CLI refusals, evaluator SHA regression, 257-row remainder smoke. Does not launch the canonical run. | 0 / 1 |
-| `generate_gradcam.py` | Phase 10 Grad-CAM of a frozen checkpoint. Replays each selected ID in its original validation batch window (64; last remainder 37). Canonical mode writes 256 sample×layer rows, four primary-layer3 error galleries, and one rank-1 presentation figure. No layer4 galleries. Smoke cannot use the canonical tag or canonical output directories. Refuses overwrite unless `--force`. Never writes Phase 9 artifacts. Canonical `pretrained_resnet18` run is COMPLETE. | 0 / 1 |
-| `verify_gradcam.py` | Phase 10 gates: synthetic CAM, hook cleanup, offline rebuild, 64 error IDs vs Phase 9 `rank_gallery`, 64 TP/TN controls vs the locked margin/full-ID mergesort, two independent temporary smokes. Does not launch the canonical 128×2 run. | 0 / 1 |
+| `analyze_errors.py` | Phase 6 error analysis of a frozen checkpoint. Ids travel with the batch. Canonical Gate 0 is mandatory on the full split; `--limit-val` is smoke-only and cannot use the canonical tag. Canonical `pretrained_resnet18` run is COMPLETE (Gate 0 and Gate S PASS). | 0 / 1 |
+| `verify_error_analysis.py` | Phase 6 gates: synthetic units, CSV round-trip, CLI refusals, evaluator SHA regression, 257-row remainder smoke. Does not launch the canonical run. | 0 / 1 |
+| `generate_gradcam.py` | Phase 7 Grad-CAM of a frozen checkpoint. Replays each selected ID in its original validation batch window (64; last remainder 37). Canonical mode writes 256 sample×layer rows, four primary-layer3 error galleries, and one rank-1 presentation figure. No layer4 galleries. Smoke cannot use the canonical tag or canonical output directories. Refuses overwrite unless `--force`. Never writes Phase 6 artifacts. Canonical `pretrained_resnet18` run is COMPLETE. | 0 / 1 |
+| `verify_gradcam.py` | Phase 7 gates: synthetic CAM, hook cleanup, offline rebuild, 64 error IDs vs Phase 6 `rank_gallery`, 64 TP/TN controls vs the locked margin/full-ID mergesort, two independent temporary smokes. Does not launch the canonical 128×2 run. | 0 / 1 |
 | `compute_normalization_stats.py` | Measures per-channel mean/std over the fixed training split only and writes `data/train_normalization_stats.json`. Refuses to overwrite without `--force`; `--limit` is debug-only and may not write the canonical path. | 0 / 1 |
 | `verify_normalization_stats.py` | 92 checks: accumulator arithmetic on synthetic pixels, the committed artifact re-derived from its raw integers, preset-to-artifact equality, the incumbent presets, transform ordering, and the D4 policy. Reads no image, builds no model, touches no GPU. | 0 / 1 |
 
@@ -477,15 +478,15 @@ Per experiment `<tag>`:
 - `outputs/metrics/<tag>_history.csv` — per-epoch, rewritten each epoch
 - `outputs/metrics/<tag>_summary.json` — best metric, config, full history
 - `outputs/metrics/<tag>_evaluation.json` — deterministic re-evaluation of the checkpoint
-- `outputs/metrics/<tag>_predictions.csv` — Phase 9 per-sample rows (canonical:
+- `outputs/metrics/<tag>_predictions.csv` — Phase 6 per-sample rows (canonical:
   `pretrained_resnet18`, SHA-256 `5d3a2f1c…2394f4`)
-- `outputs/metrics/<tag>_error_summary.json` — Phase 9 rates, gates, provenance
+- `outputs/metrics/<tag>_error_summary.json` — Phase 6 rates, gates, provenance
   (canonical SHA-256 `158ab4f7…142440`)
-- `outputs/figures/<tag>_error_*.png` — Phase 9 figures (11 locked stems)
-- `outputs/metrics/<tag>_gradcam_metrics.csv` — Phase 10 one row per sample×layer
+- `outputs/figures/<tag>_error_*.png` — Phase 6 figures (11 locked stems)
+- `outputs/metrics/<tag>_gradcam_metrics.csv` — Phase 7 one row per sample×layer
   (canonical: `pretrained_resnet18`, SHA-256
   `8b05f5a42a3980e436c476d4297fc9c19408036aaf5caf544f2a02a1fc30bbaa`)
-- `outputs/metrics/<tag>_gradcam_summary.json` — Phase 10 provenance, ordered IDs,
+- `outputs/metrics/<tag>_gradcam_summary.json` — Phase 7 provenance, ordered IDs,
   per-group summaries (canonical SHA-256
   `4a2cca439000a3a9c71810eb3d32e972f6b057bf0a65720601f07280554ecd45`)
 - `outputs/figures/<tag>_gradcam_*.png` — four primary-layer3 error galleries plus rank-1

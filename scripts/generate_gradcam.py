@@ -1,4 +1,4 @@
-"""Generate preregistered Phase 10 positive-logit Grad-CAM artifacts.
+"""Generate preregistered Phase 7 positive-logit Grad-CAM artifacts.
 
 Canonical execution is intentionally explicit:
 
@@ -117,7 +117,7 @@ METRIC_COLUMNS: tuple[str, ...] = (
 
 
 class GradCAMProtocolError(RuntimeError):
-    """Named failure when a locked Phase 10 contract is violated."""
+    """Named failure when a locked Phase 7 contract is violated."""
 
 
 @dataclass(frozen=True)
@@ -221,7 +221,7 @@ def derive_selections(
         if error in ("FN", "FP"):
             locked = rank_gallery(predictions, error, descending_margin=descending)
             if canonical["id"].tolist() != locked["id"].tolist():
-                raise GradCAMProtocolError(f"{group} does not reproduce Phase 9 rank_gallery")
+                raise GradCAMProtocolError(f"{group} does not reproduce Phase 6 rank_gallery")
         canonical.insert(0, "rank", np.arange(1, len(canonical) + 1, dtype=int))
         canonical.insert(0, "group", group)
         direction = "descending" if descending else "ascending"

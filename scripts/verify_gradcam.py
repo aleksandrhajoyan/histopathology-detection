@@ -1,4 +1,4 @@
-"""Verify Phase 10 Grad-CAM implementation without launching the canonical CAM run.
+"""Verify Phase 7 Grad-CAM implementation without launching the canonical CAM run.
 
 The verifier performs analytical unit checks, offline checkpoint reconstruction, locked
 128-ID replay checks, and two independent eight-sample temporary smoke generations.
@@ -252,7 +252,7 @@ def check_rebuild_and_locked_replay(
         got = selected.loc[selected["group"] == group, "id"].tolist()
         error_ids_locked = error_ids_locked and got == locked["id"].tolist()
     check(
-        "four error groups are the exact Phase 9 rank_gallery prefixes",
+        "four error groups are the exact Phase 6 rank_gallery prefixes",
         error_ids_locked,
     )
     control_ids_locked = True
@@ -581,7 +581,7 @@ def main() -> int:
     before = hash_files(protected)
 
     print("=" * 78)
-    print("PHASE 10 GRAD-CAM IMPLEMENTATION VERIFICATION")
+    print("PHASE 7 GRAD-CAM IMPLEMENTATION VERIFICATION")
     print("=" * 78)
     try:
         check_synthetic_primitive()
@@ -593,7 +593,7 @@ def main() -> int:
         else:
             run_smoke_twice(paths)
     finally:
-        section("GATE 10: LOCKED PHASE 9 ARTIFACT PRESERVATION")
+        section("GATE 10: LOCKED PHASE 6 ARTIFACT PRESERVATION")
         after = hash_files(protected)
         check("checkpoint/evaluation/predictions/error-summary/figures unchanged", after == before)
 
@@ -603,7 +603,7 @@ def main() -> int:
         for failure in failures:
             print("  -", failure)
         return 1
-    print("All Phase 10 implementation verification gates passed.")
+    print("All Phase 7 implementation verification gates passed.")
     print("Canonical 128 x 2 Grad-CAM analysis was NOT launched.")
     return 0
 

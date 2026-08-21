@@ -1097,7 +1097,7 @@ caused the gain. Those variables moved together.
 
 ---
 
-## Experiment 5 — Descriptive error analysis of `pretrained_resnet18` (Phase 9)
+## Experiment 5 — Descriptive error analysis of `pretrained_resnet18` (Phase 6)
 
 **Status:** COMPLETE
 **Tag:** `pretrained_resnet18` (frozen checkpoint; no training, no threshold tuning)
@@ -1165,15 +1165,16 @@ learning, unusual morphology, annotation effects, or context as the cause.
 | 0.05 | 114 | 57 |
 
 **Only this sentence:** Most errors were not immediately adjacent to threshold 0.5.
-Do **not** claim that threshold tuning cannot help. Larger threshold movements are
-Phase 8 and remain untested.
+Do **not** claim that threshold tuning cannot help. Larger threshold movements remain
+untested. Threshold analysis remains unnumbered FUTURE work pending an explicit clinical
+error-cost objective.
 
 ### Centre / border
 
 FN and TP centre-minus-border distributions overlap and both cross zero. FP and TN
 distributions also overlap. Coarse intensity/texture summaries provide no clear
 separable centre/border signature. Those summaries are not localization attribution.
-Phase 10 Grad-CAM is recorded as Experiment 6.
+Phase 7 Grad-CAM is recorded as Experiment 6.
 
 ### Galleries
 
@@ -1213,13 +1214,13 @@ No manual selection. No TP/TN “representative” gallery.
 
 ---
 
-## Experiment 6 — Grad-CAM of `pretrained_resnet18` (Phase 10)
+## Experiment 6 — Grad-CAM of `pretrained_resnet18` (Phase 7)
 
 **Status:** COMPLETE
 **Tag:** `pretrained_resnet18` (frozen checkpoint; no training, no threshold tuning)
 **Kind:** analysis, not a training experiment
 **Record:** Implementation, canonical artifacts, and documentation are included in this
-Phase 10 record revision. The checkpoint remains git-ignored by policy.
+Phase 7 record revision. The checkpoint remains git-ignored by policy.
 **Objective:** On preregistered errors and correct controls of the selected system, where
 does positive-logit Grad-CAM mass lie relative to the labelled central 32×32 region?
 
@@ -1246,10 +1247,10 @@ id, stable mergesort, before any CAM forward.
 
 | Group | n | Rule |
 |---|---|---|
-| confident FN | 16 | Phase 9 `rank_gallery`, margin descending |
-| boundary FN | 16 | Phase 9 `rank_gallery`, margin ascending |
-| confident FP | 16 | Phase 9 `rank_gallery`, margin descending |
-| boundary FP | 16 | Phase 9 `rank_gallery`, margin ascending |
+| confident FN | 16 | Phase 6 `rank_gallery`, margin descending |
+| boundary FN | 16 | Phase 6 `rank_gallery`, margin ascending |
+| confident FP | 16 | Phase 6 `rank_gallery`, margin descending |
+| boundary FP | 16 | Phase 6 `rank_gallery`, margin ascending |
 | confident TP | 16 | same sort among TP |
 | boundary TP | 16 | same sort among TP |
 | confident TN | 16 | same sort among TN |
@@ -1271,7 +1272,7 @@ explicit all-zero maps; nonzero maps divided by their maximum, bilinear upsample
 
 ### Deterministic replay
 
-Each selected ID is forwarded in its original contiguous Phase 9 validation window
+Each selected ID is forwarded in its original contiguous Phase 6 validation window
 (configured batch size 64; last remainder 37). A separate forward/backward is run per
 sample and layer. Rebuild: `weights_only=True`, architecture-only `build_model`,
 `strict=True`, no `apply_initialization`. Shared `deterministic_cudnn()`. ImageNet
@@ -1294,9 +1295,9 @@ serialized in the canonical summary. 256 rows. All 128 selected IDs used batch s
 `scripts/verify_gradcam.py` exit 0: synthetic analytical CAM; hook cleanup including
 exception; checkpoint state remained unchanged; parameter gradients were cleared after
 each CAM call; offline rebuild 11,177,025 parameters; 64 error IDs exactly matched the
-four Phase 9 `rank_gallery` prefixes; 64 TP/TN controls matched the preregistered
+four Phase 6 `rank_gallery` prefixes; 64 TP/TN controls matched the preregistered
 margin/full-ID stable mergesort; pixel hashes exact; two independent temporary smokes
-byte-identical; Phase 9 artifacts unchanged.
+byte-identical; Phase 6 artifacts unchanged.
 
 ### Primary layer3 center-mass (nonzero CAMs)
 
