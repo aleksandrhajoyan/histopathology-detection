@@ -403,16 +403,23 @@ only.
   inference, fresh-clone reproducibility, installation, safe usage, and one Limitations
   section. Three committed figures are embedded. Length did not exceed the previous
   README. `docs/ROADMAP.md` and `docs/CURRENT_STATE.md` were updated with this record.
-- **Follow-on:** Phase 10 Presentation Finalization is NEXT.
+- **Follow-on:** Phase 10 Presentation Finalization is COMPLETE.
 
-## Phase 10 — Presentation Finalization — NEXT
+## Phase 10 — Presentation Finalization — COMPLETED
 
 - **Objective:** 10 minutes plus 2 minutes Q&A, scheduled for **2 September**.
+- **Status: COMPLETED.** Speaker-notes lock only. No slide deck file. No training. No new
+  metric or figure artifact. The checkpoint remains git-ignored by policy.
 - **Required pillars:** Problem & Data; Data Preprocessing; Baseline Model; Final
   Architecture; Results & Error Analysis.
 - **Narrative arc:** baseline CNN -> identify limitations -> stronger architecture or
   transfer learning -> validate improvement -> analyse errors -> final model.
-- **Working notes:** `docs/PRESENTATION_NOTES.md`, organised slide by slide.
+- **Deliverable:** `docs/PRESENTATION_NOTES.md` locked as the speaker script: 10 slides,
+  Experiment 2 as confound-removal centre with time across slides 6–8, Grad-CAM ~45–60 s,
+  no `_pending_` ResNet34/EfficientNet measurements, shortcut hypothesis not proven,
+  out-of-scope items framed as not holes in the talk. `docs/ROADMAP.md`,
+  `docs/CURRENT_STATE.md`, and the README project-state line were updated with this record.
+- **Follow-on:** Phase 11 Optional MLOps / Cleanup remains FUTURE.
 
 ## Phase 11 — Optional MLOps / Cleanup — FUTURE
 

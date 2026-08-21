@@ -33,9 +33,14 @@ re-deriving context. Every number here is measured or read directly from code an
   `Phase 8: Add standalone inference`.
   No metrics or figure artifact was written. The checkpoint remains git-ignored by
   policy.
-- **Phase 9 (README finalization) implementation and documentation:** included in this
-  Phase 9 record revision. No training. No new metric or figure artifact. The checkpoint
-  remains git-ignored by policy.
+- **Phase 9 (README finalization) implementation and documentation:**
+  `62e467c6a629682ebd8854accf33f08c70bc15b6` (`62e467c`)
+  `Phase 9: Finalize README`.
+  No training. No new metric or figure artifact. The checkpoint remains git-ignored by
+  policy.
+- **Phase 10 (presentation finalization) speaker-notes lock:** included in this Phase 10
+  record revision. No slide deck file. No training. No new metric or figure artifact. The
+  checkpoint remains git-ignored by policy.
 - **Phase 3 implementation commit:** `934afcd2819faaa37a33ba9a564fe010755b7520`
   (`934afcd`) `Phase 3: Add converged baseline training controls`
 - **Phase 3 results and documentation:** `d66e2f50bbdf13fdfd9dba7d945a589cc359e16f`
@@ -120,11 +125,11 @@ now **0.9971155347841053** (`pretrained_resnet18`, epoch 27).
 
 **Phase 6 — Error Analysis is COMPLETE and committed.** **Phase 7 Grad-CAM Analysis is
 COMPLETE and committed.** **Phase 8 Standalone Inference is COMPLETE and committed**
-(`75f97a8`). **Phase 9 README Finalization is COMPLETE.** Implementation and
-documentation are included in this Phase 9 record revision. **Phase 10 Presentation
-Finalization is NEXT.** Threshold analysis remains unnumbered **FUTURE** work, pending
-an explicit clinical error-cost objective, and is not approved. No training experiment
-is approved.
+(`75f97a8`). **Phase 9 README Finalization is COMPLETE and committed** (`62e467c`).
+**Phase 10 Presentation Finalization is COMPLETE.** Implementation and documentation are
+included in this Phase 10 record revision. Threshold analysis remains unnumbered
+**FUTURE** work, pending an explicit clinical error-cost objective, and is not approved.
+No training experiment is approved.
 
 **Phase 3 — Converged Baseline. Status: COMPLETE and committed.**
 
@@ -234,7 +239,19 @@ serialized in the canonical summary.
 | `docs/ROADMAP.md` + `docs/CURRENT_STATE.md` | **COMPLETE** |
 | Training / inference / analysis | **none** |
 | New metrics or figures | **none** |
-| Documentation | **COMPLETE** — included in this Phase 9 record revision |
+| Documentation | **COMPLETE** — committed in `62e467c` |
+| Commit | **DONE** — `62e467c`, subject `Phase 9: Finalize README` |
+
+**Phase 10 — Presentation Finalization. Status: COMPLETE.**
+
+| Stage | Status |
+|---|---|
+| Scope locked (speaker notes only; no deck file) | **COMPLETE** |
+| `docs/PRESENTATION_NOTES.md` editorial lock | **COMPLETE** |
+| `docs/ROADMAP.md` + `docs/CURRENT_STATE.md` + README project-state | **COMPLETE** |
+| Training / inference / analysis | **none** |
+| New metrics, figures, or slide-deck file | **none** |
+| Documentation | **COMPLETE** — included in this Phase 10 record revision |
 
 No training experiment is approved.
 
@@ -560,14 +577,17 @@ Grad-CAM of 128 preregistered samples.
 **Phase 8 Standalone Inference is COMPLETE and committed** (`75f97a8`). One-image CLI
 from the frozen checkpoint; batch size 1; no file writes; not clinical deployment.
 
-**Phase 9 README Finalization is COMPLETE.** Implementation and documentation are
-included in this Phase 9 record revision. Public README is a self-contained portfolio
-page. No new measurements.
+**Phase 9 README Finalization is COMPLETE and committed** (`62e467c`). Public README is a
+self-contained portfolio page. No new measurements.
 
-**Phase 10 Presentation Finalization is NEXT.**
+**Phase 10 Presentation Finalization is COMPLETE.** Speaker notes locked for the
+**2 September** talk (10 minutes plus 2 minutes Q&A). No slide deck file. No new
+measurements. Implementation and documentation are included in this Phase 10 record
+revision.
 
 **No training experiment is approved.** Threshold analysis remains unnumbered **FUTURE**
-work pending an explicit clinical error-cost objective. It is not approved.
+work pending an explicit clinical error-cost objective. It is not approved. Phase 11
+Optional MLOps remains **FUTURE**.
 
 1. **ResNet34 remains deferred.** Extra depth is currently less informative than the
    completed spatial attribution analysis of the ResNet18 system.

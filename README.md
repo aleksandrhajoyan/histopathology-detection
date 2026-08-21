@@ -337,7 +337,7 @@ training entry point, `scripts/train_baseline.py`.
 - ResNet18's gain is a **system** result. Do not attribute it to pretraining,
   architecture, or learning rate alone.
 
-**Project state.** Phases 0–9 are complete. **Next:** 10-minute presentation plus 2
-minutes Q&A (Phase 10). Threshold analysis is unnumbered future work. ResNet34 remains
+**Project state.** Phases 0–10 are complete. Optional MLOps is future work only if
+submission requires it. Threshold analysis is unnumbered future work. ResNet34 remains
 deferred. EfficientNet-B0 remains optional. Kaggle submission generation is not
 implemented.

@@ -1,8 +1,9 @@
 # Presentation Notes
 
 Working memory for the **2 September** presentation: 10 minutes plus 2 minutes Q&A.
-Organised slide by slide. Roughly one minute per slide, with the results slides given
-the most time.
+Organised slide by slide. Roughly one minute per slide. Experiment 2 is the
+confound-removal centre; allocate time across slides 6–8 (converged baseline, ResNet18
+system, error analysis). Grad-CAM (slide 9) stays ~45–60 s so conclusions still fit.
 
 Rules for this document, same as everywhere else in the project: **only measured values are
 recorded here.** Anything not yet measured is marked _pending_. Hypotheses are labelled as
@@ -70,9 +71,13 @@ label-file hashes recorded in `data/dataset_manifest.json`.
 - **Blank-patch phenomenon:** negatives contain a low-texture population (pixel standard
   deviation 0-20) that positives essentially lack. Visually these are near-empty
   background patches.
-  - **HYPOTHESIS, untested:** this may let a model learn "blank background -> negative"
+  - **HYPOTHESIS, not proven:** this may let a model learn "blank background -> negative"
     as a shortcut instead of tumour morphology. Say "we identified a risk", not "the model
-    does this". Testing it is the error-analysis phase.
+    does this". Error analysis of the selected ResNet18 did **not** prove a shortcut:
+    low-texture negatives were easier on this split (FP 3/1,292 vs 481/24,890), which does
+    not distinguish a blank-background heuristic from genuinely easy empty patches.
+    Low-texture positives were rare and disproportionately FN (**12 of 21**). **n=21 is
+    small.** That is a descriptive follow-up, not a cause identification.
 - **Centre vs border:** within each class, statistics of the central region and the border
   region are similar. So the class signal is **not confined to the labelled central
   32x32 region**. This is the measured justification for keeping the full 96x96 patch.
@@ -284,8 +289,9 @@ a different number of times, so quote whichever figure matches the model under d
 
 ## Slide 6 — Converged Baseline
 
-**Status: COMPLETE. Measured results below. This is the scientific centre of the talk —
-give it the most time.**
+**Status: COMPLETE. Measured results below.** Experiment 2 is the confound-removal
+centre of the talk, not the only results slide. Do **not** spend most of the 10 minutes
+here; split time across slides 6–8.
 
 **The question.** Was 0.9793 the **capacity** of a 93,601-parameter network, or just the
 edge of a 10-epoch budget at a constant learning rate? Training loss was still falling
@@ -387,8 +393,9 @@ cosine, batch 64, seed 42:**
 | Converged baseline CNN | 93,601 | no | 0.987654 | previous reference |
 | Same CNN, dataset normalisation | 93,601 | no | 0.987609 | no practical gain vs 0.987654; ImageNet retained |
 | **ResNet18** | **11,177,025** | ImageNet V1 | **0.997116** | **current project reference** |
-| ResNet34 | _pending_ | ImageNet | _pending_ | only if ResNet18 justifies it |
-| EfficientNet-B0 | _pending_ | ImageNet | _pending_ | optional |
+
+Spoken table: these four measured rows only. ResNet34 is **deferred**; EfficientNet-B0 is
+**optional**. Neither is in this talk; do not present them as pending measurements.
 
 **Say this explicitly:** the bar for this comparison was 0.987654, not 0.979272. Comparing
 a pretrained network against the under-trained 10-epoch run would manufacture an
@@ -505,11 +512,11 @@ Established by measurement:
   Distributions overlapped; centre peaks were uncommon. That is descriptive localization
   attribution, not spatial reliance.
 
-Still to fill in:
+Out of scope for this talk — the presentation is complete without them:
 - The chosen operating point and its clinical rationale (threshold analysis remains
   unnumbered FUTURE work pending an explicit clinical error-cost; not approved).
-- Whether additional depth (ResNet34) is worth it.
-- What would be done next with more compute.
+- Whether additional depth (ResNet34) is worth it — **deferred**, not missing.
+- What would be done next with more compute — optional, not a hole in the talk.
 
 **Limitations, stated plainly and not as an afterthought:**
 - No patient/slide metadata exists, so the random patch split **may produce an optimistic
@@ -643,3 +650,8 @@ Likely questions and the measured answers:
   never touched. The frozen statistics are then applied to validation too, which is the
   correct thing to do — the estimator saw no held-out pixel, and applying a fixed transform
   to unseen data is exactly what deployment does.
+- **"Can you run one image?"** Yes: `scripts/predict.py` on one local 96x96 `.tif` /
+  `.tiff`, from the git-ignored checkpoint. Scores are uncalibrated; they are not
+  clinical probabilities. A fresh clone cannot run this until
+  `outputs/checkpoints/pretrained_resnet18_best.pt` is present locally. This is not
+  clinical deployment.
