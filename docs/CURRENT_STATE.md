@@ -28,8 +28,13 @@ re-deriving context. Every number here is measured or read directly from code an
   Commit subject uses the pre-resequence Phase 10 label; canonical current phase is
   Phase 7. The checkpoint remains git-ignored by policy. Canonical Grad-CAM artifacts
   are listed in section 4e.
-- **Phase 8 (standalone inference) implementation and documentation:** included in this
-  Phase 8 record revision. No metrics or figure artifact was written. The checkpoint
+- **Phase 8 (standalone inference) implementation and documentation:**
+  `75f97a8f9ec03d86921b5d33e5484d4be70cb895` (`75f97a8`)
+  `Phase 8: Add standalone inference`.
+  No metrics or figure artifact was written. The checkpoint remains git-ignored by
+  policy.
+- **Phase 9 (README finalization) implementation and documentation:** included in this
+  Phase 9 record revision. No training. No new metric or figure artifact. The checkpoint
   remains git-ignored by policy.
 - **Phase 3 implementation commit:** `934afcd2819faaa37a33ba9a564fe010755b7520`
   (`934afcd`) `Phase 3: Add converged baseline training controls`
@@ -114,8 +119,9 @@ The committed baseline is intact: `baseline_cnn_best.pt` still hashes to
 now **0.9971155347841053** (`pretrained_resnet18`, epoch 27).
 
 **Phase 6 — Error Analysis is COMPLETE and committed.** **Phase 7 Grad-CAM Analysis is
-COMPLETE and committed.** **Phase 8 Standalone Inference is COMPLETE.** Implementation
-and documentation are included in this Phase 8 record revision. **Phase 9 README
+COMPLETE and committed.** **Phase 8 Standalone Inference is COMPLETE and committed**
+(`75f97a8`). **Phase 9 README Finalization is COMPLETE.** Implementation and
+documentation are included in this Phase 9 record revision. **Phase 10 Presentation
 Finalization is NEXT.** Threshold analysis remains unnumbered **FUTURE** work, pending
 an explicit clinical error-cost objective, and is not approved. No training experiment
 is approved.
@@ -216,8 +222,19 @@ serialized in the canonical summary.
 | Protected hashes | **unchanged** |
 | Kaggle test images | **not read** |
 | Production CLI file writes | **none** |
-| Documentation | **COMPLETE** — included in this Phase 8 record revision |
+| Documentation | **COMPLETE** — committed in `75f97a8` |
 | Training / config / metrics artifacts | **none** — not a training experiment |
+
+**Phase 9 — README Finalization. Status: COMPLETE.**
+
+| Stage | Status |
+|---|---|
+| Scope locked (portfolio README, no new measurements) | **COMPLETE** |
+| `README.md` rewrite | **COMPLETE** |
+| `docs/ROADMAP.md` + `docs/CURRENT_STATE.md` | **COMPLETE** |
+| Training / inference / analysis | **none** |
+| New metrics or figures | **none** |
+| Documentation | **COMPLETE** — included in this Phase 9 record revision |
 
 No training experiment is approved.
 
@@ -540,11 +557,14 @@ epoch 27 on the model-selection split.
 artifacts, and documentation are included in this Phase 7 record revision. Descriptive
 Grad-CAM of 128 preregistered samples.
 
-**Phase 8 Standalone Inference is COMPLETE.** Implementation and documentation are
-included in this Phase 8 record revision. One-image CLI from the frozen checkpoint;
-batch size 1; no file writes; not clinical deployment.
+**Phase 8 Standalone Inference is COMPLETE and committed** (`75f97a8`). One-image CLI
+from the frozen checkpoint; batch size 1; no file writes; not clinical deployment.
 
-**Phase 9 README Finalization is NEXT.**
+**Phase 9 README Finalization is COMPLETE.** Implementation and documentation are
+included in this Phase 9 record revision. Public README is a self-contained portfolio
+page. No new measurements.
+
+**Phase 10 Presentation Finalization is NEXT.**
 
 **No training experiment is approved.** Threshold analysis remains unnumbered **FUTURE**
 work pending an explicit clinical error-cost objective. It is not approved.

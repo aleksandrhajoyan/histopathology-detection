@@ -390,20 +390,22 @@ only.
   Same-shape replay max logit delta `1.7763568e-15`; max probability delta
   `1.110223e-16`. Two independent CLI `--json` outputs byte-identical. CPU and CUDA CLI
   paths PASS. Malformed input/checkpoint failures PASS. Protected hashes unchanged.
-- **Follow-on:** Phase 9 README Finalization is NEXT.
+- **Follow-on:** Phase 9 README Finalization is COMPLETE.
 
-## Phase 9 — README Finalization — NEXT
+## Phase 9 — README Finalization — COMPLETED
 
 - **Objective:** Bring the public README to submission quality.
-- **Status: NEXT.** A factual README exists and already records Experiments 2–4, error
-  analysis, Grad-CAM, and standalone inference. What remains is the submission-quality
-  pass.
-- **Current state:** the README already carries the converged baseline, dataset-specific
-  normalisation, pretrained ResNet18, error analysis, Grad-CAM, and the standalone
-  inference CLI. Those edits are in this Phase 8 record revision. What remains is
-  whatever the finalization pass still needs.
+- **Status: COMPLETED.** Implementation and documentation are included in this Phase 9
+  record revision. No training. No new metric or figure artifact. The checkpoint remains
+  git-ignored by policy.
+- **Deliverable:** `README.md` rewritten as a self-contained portfolio page: problem and
+  dataset, method, experiment progression, dedicated error analysis, Grad-CAM, standalone
+  inference, fresh-clone reproducibility, installation, safe usage, and one Limitations
+  section. Three committed figures are embedded. Length did not exceed the previous
+  README. `docs/ROADMAP.md` and `docs/CURRENT_STATE.md` were updated with this record.
+- **Follow-on:** Phase 10 Presentation Finalization is NEXT.
 
-## Phase 10 — Presentation Finalization — FUTURE
+## Phase 10 — Presentation Finalization — NEXT
 
 - **Objective:** 10 minutes plus 2 minutes Q&A, scheduled for **2 September**.
 - **Required pillars:** Problem & Data; Data Preprocessing; Baseline Model; Final

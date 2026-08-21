@@ -3,237 +3,209 @@
 Binary classification of metastatic tissue in 96x96 histopathology patches, from the
 Kaggle [Histopathologic Cancer Detection](https://www.kaggle.com/c/histopathologic-cancer-detection)
 competition. A patch is labelled positive when tumour tissue is present in its central
-32x32 region.
+32x32 region. The selected system is ImageNet-pretrained ResNet18, fully fine-tuned at
+native 96x96: canonical validation ROC-AUC **0.997116** on a fixed 44,005-patch split.
+That number is a system-level result on a random patch split that may be optimistic. It
+is not independent cross-slide evidence, not Kaggle test performance, and not clinical
+deployment. Protocol and per-epoch history: `docs/EXPERIMENT_LOG.md`. Module contracts:
+`docs/ARCHITECTURE.md`.
 
-**Status: pretrained ResNet18 complete. Canonical error analysis complete. Grad-CAM
-complete. Standalone inference complete.** Best validation ROC-AUC so far: **0.997116**
-(`pretrained_resnet18`, epoch 27 of 30). That figure, not 0.987654, is the current
-project reference. Error analysis and Grad-CAM are descriptive of the same validation
-split used to select that epoch — not an independent test, not cross-slide evidence, and
-not proof of spatial reliance. Standalone inference is a local one-image CLI over a
-saved checkpoint; it is not clinical deployment.
+## Contents
 
-## Dataset
+1. [Problem and dataset](#problem-and-dataset)
+2. [Method](#method)
+3. [Experiments and results](#experiments-and-results)
+4. [Error analysis](#error-analysis)
+5. [Grad-CAM attribution](#grad-cam-attribution)
+6. [Standalone inference](#standalone-inference)
+7. [Reproducibility and fresh-clone limitations](#reproducibility-and-fresh-clone-limitations)
+8. [Installation and data layout](#installation-and-data-layout)
+9. [Safe usage commands](#safe-usage-commands)
+10. [Repository structure](#repository-structure)
+11. [Limitations and future work](#limitations-and-future-work)
 
-The raw data is not committed (5.7 GiB of TIFF). It is expected at the repository root as
-`train/`, `test/`, `train_labels.csv`, and `sample_submission.csv`.
+## Problem and dataset
+
+Lymph-node metastasis detection is part of cancer staging. This project classifies
+**96x96 RGB TIFF** patches. The positive label means metastatic tissue is present in the
+**central 32x32** region; surrounding pixels are unlabelled context.
 
 | | |
 |---|---|
-| Training images | 220,025 |
-| Test images | 57,458 |
+| Labelled training patches | 220,025 |
+| Unlabelled Kaggle test patches | 57,458 |
+| Negative / positive (labelled) | 130,908 / 89,117 (59.50% / 40.50%) |
 | Format | 96x96 RGB uint8 TIFF |
-| Negative / positive | 130,908 / 89,117 (59.50% / 40.50%) |
 
-Counts come from `data/dataset_manifest.json` (file counts and SHA-256 of the label file)
-and `data/split_metadata.json`. `notebooks/01_eda.ipynb` additionally reports that all
-277,483 images decode without error and that no byte-identical or pixel-identical
-duplicates exist, within or across the train/test directories.
+File counts come from `data/dataset_manifest.json`. Class totals are the sum of the
+train and validation counts in `data/split_metadata.json`. `notebooks/01_eda.ipynb`
+reports that all 277,483 images decode without error and that no byte-identical or
+pixel-identical duplicates exist within or across `train/` and `test/`.
 
-**Known limitation.** The dataset ships only `id` and `label`: there is no patient, slide,
-or coordinate metadata. A whole-slide-grouped split is therefore impossible, and whether
-patches from one slide fall on both sides of the split cannot be checked either way.
-Because that metadata is unavailable, the random patch split may produce an optimistic
-validation estimate and does not measure independent cross-slide generalisation. This
-project makes no cross-slide claim.
+The dataset ships only `id` and `label`. There is no patient, slide, WSI, or coordinate
+metadata, so a grouped split is impossible and same-slide overlap cannot be checked. The
+Kaggle test set has no labels here and is unused for scientific conclusions. See
+[Limitations](#limitations-and-future-work).
 
-## Data split
+## Method
 
-A deterministic stratified 80/20 hold-out, seeded at 42: **176,020 train / 44,005
-validation**, with the class ratio preserved to within 0.002 percentage points. The exact
-procedure and its provenance (including a hash of the source label file) are recorded in
+### Split
+
+Deterministic stratified 80/20 hold-out, seed **42**: **176,020 train / 44,005
+validation**. Class ratio is preserved to within 0.002 percentage points. Provenance:
 `data/split_metadata.json`. Regenerating with the same seed reproduces byte-identical
-CSVs, which is why the ID lists themselves are not committed.
+split CSVs, so the ID lists themselves are not committed.
 
-The Kaggle test set is never used for model selection or threshold tuning.
+Model selection, error analysis, and Grad-CAM all used this same validation split.
 
-## Preprocessing
+### Preprocessing
 
-Patches are kept at their native 96x96 — not cropped to the 32x32 label region, and not
-upscaled to 224x224 — because the EDA found class signal spread across the whole patch.
+Patches stay at native **96x96** — not cropped to 32x32, not upscaled to 224x224 — because
+EDA found class signal across the whole patch.
 
-- **Train:** scale to [0,1], random horizontal flip (p=0.5), random vertical flip
-  (p=0.5), random 90-degree rotation, normalise. These three augmentations generate the
-  dihedral group of the square and are lossless: no interpolation, padding, or cropping,
-  and no pixel value changes.
-- **Validation:** scale to [0,1], normalise. Deterministic, so a metric is a property of
-  the model alone.
+- **Train:** scale to [0,1], lossless D4 (horizontal flip p=0.5, vertical flip p=0.5,
+  90-degree rotation), then normalise. No interpolation, padding, or cropping.
+- **Validation / inference:** scale to [0,1], normalise. Deterministic.
 
-### Normalisation
+**ImageNet** channel statistics are the incumbent. Dataset-specific mean/std were
+measured on the **176,020 training images only** and tested under the converged
+from-scratch protocol: ROC-AUC 0.987609 vs 0.987654, delta about −4.50e-5, inside a
+preregistered ±0.001 band. No practically meaningful improvement. That is not statistical
+equivalence and does not decide pretrained-ResNet preprocessing. ImageNet is retained
+because it matches `IMAGENET1K_V1` and keeps normalisation out of the ResNet18 comparison.
 
-Every result in the comparison table below used **ImageNet** statistics, which remain the
-incumbent. They were chosen when pretrained backbones were planned so that from-scratch
-and pretrained runs would see identical preprocessing.
-
-This dataset's own statistics have been measured, over the **176,020 training images
-only** (1,622,200,320 pixels per channel, `/255` scale):
-
-| Channel | Mean | Std (population, `ddof=0`) |
-|---|---|---|
-| R | 0.702446 | 0.238900 |
-| G | 0.546142 | 0.282116 |
-| B | 0.696436 | 0.216241 |
-
-They are recorded to full precision in `data/train_normalization_stats.json`, which is
-committed. Validation images and the Kaggle test set took no part in the estimate: the ID
-list came from the training split alone, and the frozen result is then applied to both the
-train and the validation transform — the estimator never saw a held-out pixel.
-
-Whether these beat ImageNet statistics for a from-scratch model was tested as
-`dataset_normalized_baseline_cnn` (Experiment 3). Canonical deterministic ROC-AUC
-**0.9876085411262334**, delta **−4.50e-5** versus the ImageNet reference
-**0.9876535381681399**. That is below the preregistered +0.0010 practical-improvement
-threshold, so **ImageNet normalisation is retained**. This is not statistical equivalence
-and does not decide preprocessing for ImageNet-pretrained ResNets. Protocol and decision
-rule: `docs/ROADMAP.md` Phase 4; full record: `docs/EXPERIMENT_LOG.md` Experiment 3.
-
-## Baseline model
+### BaselineCNN
 
 Three blocks of `Conv3x3(bias=False) -> BatchNorm -> ReLU -> MaxPool` at widths 32/64/128,
-then `AdaptiveAvgPool2d(1) -> Dropout(0.2) -> Linear(128, 1)`. One raw logit per image; no
-sigmoid in the model, since `BCEWithLogitsLoss` fuses it in numerically stably.
-**93,601 trainable parameters.**
+then `AdaptiveAvgPool2d(1) -> Dropout(0.2) -> Linear(128, 1)`. One raw logit; no sigmoid
+in the model; loss is `BCEWithLogitsLoss`. **93,601** trainable parameters.
 
-This architecture has been trained three times. The first two runs held preprocessing
-fixed (ImageNet normalisation) and changed only the training schedule. The third run held
-the converged schedule fixed and changed only the normalisation preset.
+### Final ResNet18 system
 
-| | `baseline_cnn` | `converged_baseline_cnn` |
+torchvision ResNet18, unmodified 7x7 stride-2 stem, `fc -> Linear(512, 1)`, **11,177,025**
+parameters, native 96x96, ImageNet normalisation, `ResNet18_Weights.IMAGENET1K_V1` at
+train time only, full fine-tuning, AdamW peak LR 1e-4 cosine to 1e-6, batch 64, FP32, no
+AMP, early-stopping patience 7 (did not fire), seed 42, threshold 0.5 untuned. Best epoch
+**27 of 30**.
+
+Architecture, ImageNet initialisation, and learning rate **moved together**. This is a
+system-level comparison, not a pretraining-only or architecture-only effect.
+
+## Experiments and results
+
+All figures below are **validation** metrics on the 44,005 held-out patches, from
+re-evaluating a saved checkpoint under deterministic cuDNN. None is Kaggle test
+performance. Selection metric: ROC-AUC (threshold-free).
+
+| Experiment | ROC-AUC | Decision |
 |---|---|---|
-| Epochs | 10 (fixed budget) | 30 (max) |
-| Learning rate | constant 1e-3 | cosine annealing 1e-3 -> 1e-5, `T_max=30` |
-| Early stopping | none | patience 7 on validation ROC-AUC |
+| Initial BaselineCNN (10 epochs, constant LR) | 0.979272 | under-trained reference |
+| Converged BaselineCNN (30 epochs, cosine, patience 7) | 0.987654 | from-scratch reference |
+| Dataset-specific normalisation (same protocol) | 0.987609 | no practical improvement; ImageNet retained |
+| **Pretrained ResNet18 (epoch 27 of 30)** | **0.997116** | **selected project reference** |
 
-Both use AdamW (lr 1e-3, weight decay 1e-4), batch size 64, seed 42, `BCEWithLogitsLoss`,
-no class weighting and no pretrained weights. The first exists to be a reference with as
-few moving parts as possible; the second exists to test whether that reference was limited
-by its training protocol rather than by the network.
+The 10-epoch run was not an architecture ceiling: holding the network and data pipeline
+fixed and changing the combined training protocol moved ROC-AUC from 0.979272 to 0.987654.
+Epoch budget, cosine schedule, and early stopping moved together; the gain is not
+attributed to cosine annealing alone. Early stopping never fired. The converged CNN's
+best epoch was 30/30, so no hard from-scratch ceiling was shown.
 
-## Results
+ResNet18 versus the converged baseline: delta **+0.009462**, above the preregistered
++0.001 practical-improvement band. Cost: **73.62 min**, **1,688 MiB** peak reserved VRAM.
 
-All figures below are **validation** performance on the 44,005 held-out patches, produced
-by re-evaluating a saved checkpoint under deterministic cuDNN. **None of it is Kaggle test
-performance** — the test set ships without labels and has never been used here. ROC-AUC is
-the model-selection metric because it is threshold-free and therefore unaffected by where
-the decision boundary happens to sit.
+Canonical deterministic metrics of the selected system:
 
-| Metric | Baseline (epoch 9 of 10) | Converged baseline (epoch 30 of 30) | **Pretrained ResNet18 (epoch 27 of 30)** |
-|---|---|---|---|
-| ROC-AUC | 0.979272 | 0.987654 | **0.997116** |
-| Validation loss | 0.192590 | 0.136952 | 0.076872 |
-| Accuracy | 0.923895 | 0.950983 | 0.979957 |
-| Precision | 0.968839 | 0.955725 | 0.972974 |
-| Recall | 0.839084 | 0.921674 | 0.977669 |
-| F1 | 0.899305 | 0.938391 | 0.975316 |
+| Metric | Value |
+|---|---|
+| ROC-AUC | 0.997116 |
+| Validation loss | 0.076872 |
+| Accuracy | 0.979957 |
+| Precision | 0.972974 |
+| Recall | 0.977669 |
+| F1 | 0.975316 |
 
-**0.979271927 -> 0.987653538**, an absolute gain of +0.008382 (+0.86% relative), closing
-about 40% of the remaining distance to a perfect score.
+Confusion at threshold 0.5 (n=44,005):
 
-Confusion matrices at threshold 0.5:
+| | predicted 0 | predicted 1 |
+|---|---|---|
+| **actual 0** | 25,698 | 484 |
+| **actual 1** | 398 | 17,425 |
 
-| Baseline | predicted 0 | predicted 1 | | Converged | predicted 0 | predicted 1 |
-|---|---|---|---|---|---|---|
-| **actual 0** | 25,701 | 481 | | **actual 0** | 25,421 | 761 |
-| **actual 1** | 2,868 | 14,955 | | **actual 1** | 1,396 | 16,427 |
+Predicted-positive rate 40.70% against a true rate of 40.50%. Full records:
+`docs/EXPERIMENT_LOG.md` Experiments 1–4;
+`outputs/metrics/pretrained_resnet18_evaluation.json`.
 
-False negatives fell from 2,868 to 1,396 while false positives rose from 481 to 761. The
-threshold has not been tuned in either run, so that shift is a by-product of better
-ranking rather than a chosen operating point. The baseline was markedly conservative at
-0.5, predicting positive for 35.1% of patches against a true rate of 40.5%; the converged
-model predicts 39.1%, much closer to the truth.
+## Error analysis
 
-### What the converged run does and does not show
+Descriptive analysis of the **same validation split used to select epoch 27**. Not
+independent confirmation, not cross-slide evidence, not a significance test, and not
+threshold tuning. Threshold remains **0.5, untuned**.
 
-Two hypotheses were recorded before it ran, and both passed. **H1**, validation ROC-AUC
->= 0.983, was crossed at epoch 16 and finished at 0.987650. **H2**, that the standard
-deviation of validation loss over the final five epochs would fall below 0.010, measured
-0.001166 against the baseline's 0.022857 — a 19.6x reduction in the variability of that
-one quantity under the combined protocol. H2 measures late-run validation-loss variability
-and nothing more: it does not identify which of the three protocol changes reduced it, and
-it is not a measurement of where the decision boundary sits.
+- **398 FN / 484 FP** (TN 25,698, TP 17,425).
+- Low-texture negatives (`pixel_std < 20`) were easier on this split (FP 3/1,292 vs
+  481/24,890). That does **not** prove shortcut learning: it does not distinguish a
+  blank-background heuristic from correct recognition of genuinely easy empty patches.
+- Low-texture positives were rare but disproportionately difficult: **12 FN of 21**.
+  **n=21 is small.** This is a descriptive follow-up, not a cause identification.
+- Most errors were not immediately adjacent to 0.5 (margin <0.05: 114 samples, 57
+  errors). Larger threshold movements remain untested.
+- Coarse centre/border intensity and texture summaries overlap and are **not**
+  localization attribution.
+- Four error galleries are deterministic ranked prefixes (confident/boundary x FN/FP),
+  not manual selection. There is no TP/TN “representative” gallery.
 
-The scientific conclusion is narrow and worth stating precisely. The architecture and every
-data-related factor were held fixed while the combined training protocol changed, and the
-score moved, so **0.979272 was not an architecture ceiling; it was the result of the
-original 10-epoch constant-LR protocol.** Experiment 4 therefore compared against
-0.987654, not 0.979272. Subsequent work uses **0.997116**.
+![Pixel-std distributions within label](outputs/figures/pretrained_resnet18_error_pixel_std_by_label.png)
 
-Three caveats, all deliberate:
+Within-group pixel-std histograms on the 44,005 validation patches (FN vs TP; FP vs TN).
+The dashed line is `pixel_std = 20`. **Limitation:** the low-texture positive count is 21;
+this plot does not prove a texture shortcut and uses the model-selection split.
 
-- **Three variables moved together** — epoch budget, learning-rate schedule, and early
-  stopping. The result shows the combination helps. It is **not** evidence that cosine
-  annealing specifically caused the gain, and no such claim is made here.
-- **No hard ceiling was demonstrated.** The run reached 0.987654 and the best epoch was the
-  *final* epoch, with ROC-AUC still inching upward, so no architecture ceiling was
-  established. The learning rate had annealed to roughly 1.3% of its peak, so the schedule
-  was nearly exhausted — which does not establish how much a longer schedule could add.
-  That would be a new experiment.
-- **Early stopping never fired** (worst streak 2 epochs against patience 7), so it remains
-  an untested safety net.
+![Confident false-negative gallery](outputs/figures/pretrained_resnet18_error_gallery_fn_confident.png)
 
-Full protocol, per-epoch history, and limitations are in `docs/EXPERIMENT_LOG.md`.
+Deterministic ranked prefix of 16 confident false negatives (margin descending). The red
+box is the labelled central 32x32. **Limitation:** a ranked error prefix is not a
+representative sample; visual inspection does not identify a cause.
 
-### Dataset-specific normalisation (Experiment 3)
+Canonical artifacts: `outputs/metrics/pretrained_resnet18_error_summary.json` and
+`outputs/metrics/pretrained_resnet18_predictions.csv`. Do not regenerate these as a
+quick start; they are overwrite-protected.
 
-Same architecture, split, augmentation, optimiser, cosine schedule, and seed as the
-converged baseline. The only scientific variable was `data.normalization`: ImageNet →
-train-split `histopathology_train` statistics.
+## Grad-CAM attribution
 
-Canonical deterministic ROC-AUC **0.987608541**. Continuous delta versus the ImageNet
-reference **0.987653538** is **−4.50e-5**. Under the preregistered rule (`abs(delta) <
-0.0010`), that is **no practically meaningful difference**. ImageNet normalisation is
-retained as the incumbent; **0.9876535381681399** was the project reference until
-Experiment 4.
-
-This is not statistical equivalence, not proof that normalisation never matters, and not
-the preprocessing decision for ImageNet-pretrained ResNets. Training-run variance is
-unknown. One seed cannot establish a population-level causal effect. Best epoch was again
-the final epoch, so no hard architecture ceiling was established.
-
-### ImageNet-pretrained ResNet18 (Experiment 4)
-
-Complete-system comparison against the converged baseline. Native 96x96, unmodified
-torchvision stem, `ResNet18_Weights.IMAGENET1K_V1`, full fine-tuning, AdamW peak LR 1e-4
-cosine to 1e-6, batch 64, FP32. Architecture, pretraining, and learning rate moved
-together; this is **not** a pretraining-only or architecture-only result.
-
-Canonical deterministic ROC-AUC **0.9971155347841053** at epoch 27 of 30. Continuous delta
-versus **0.9876535381681399** is **+0.009462**. Under the preregistered rule
-(`delta >= +0.0010`), that is a **practical improvement**. This system is the new project
-reference.
-
-Confusion matrix at threshold 0.5: tn=25,698 fp=484 fn=398 tp=17,425. False negatives fell
-from 1,396 to 398 relative to the converged baseline. Predicted-positive rate 40.70%
-against a true rate of 40.50%. Two independent deterministic evaluations produced a
-byte-identical JSON.
-
-Cost: **73.62 min**, **1,688 MiB** peak reserved VRAM. Early stopping did not fire (worst
-streak 3 against patience 7). Protocol and limitations: `docs/EXPERIMENT_LOG.md`
-Experiment 4.
-
-### Grad-CAM (Phase 7)
-
-Attribution analysis of the frozen epoch-27 checkpoint, not a training experiment and not
-a change to the 0.997116 reference. Positive-class raw logit; primary layer
-`layer3[-1].conv2` (6x6); 128 preregistered samples (64 locked Phase 6 errors plus 64
-TP/TN controls). 256 rows; batch-window replay size 64. The four gallery figures are
-primary layer3 overlays only.
+Positive-class **raw logit** Grad-CAM on 128 preregistered samples (64 locked
+error-analysis IDs plus 64 TP/TN controls). Primary layer `layer3[-1].conv2` (6x6);
+sensitivity `layer4[-1].conv2` (3x3). Layers are not combined. Same validation split as
+model selection. This is post-hoc localization attribution: not attention, not
+segmentation, and not causal proof.
 
 On the preregistered layer3 target, Grad-CAM did not reveal a single consistent pattern of
 positive-logit attribution concentration within the central 32x32 region. Group
-distributions were broad and overlapping, and center peaks were uncommon. This descriptive
-result is layer-dependent and does not establish spatial reliance.
+distributions were broad and overlapping, and centre peaks were uncommon. The result is
+layer-dependent and does not establish spatial reliance.
 
-The presentation figure is rank-1 of the four error groups only (confident/boundary FN and
-FP). It does not include TP/TN controls. Full record: `docs/EXPERIMENT_LOG.md` Experiment
-6. Figures: `outputs/figures/pretrained_resnet18_gradcam_*.png`.
+layer4 produced zero-CAMs for 13/16 confident FN and 16/16 confident TN. layer3 and
+layer4 must not be treated as equivalent. Overlays are bilinear upsamples, not
+pixel-precise maps. Attribution outside the centre is not automatically a defect: class
+signal exists across the full patch.
 
-### Standalone inference (Phase 8)
+![Rank-1 Grad-CAM of four error groups](outputs/figures/pretrained_resnet18_gradcam_presentation_rank1.png)
 
-One local 96x96 `.tif` / `.tiff` patch, using the frozen epoch-27 checkpoint. The library
-rebuilds architecture only (`weights_only=True`, `strict=True`), applies the checkpoint's
-ImageNet validation transform, and forwards batch size 1 under `model.eval()`,
-`torch.inference_mode()`, and deterministic cuDNN. The CLI writes nothing to disk.
+Rank-1 examples from the four locked **error** groups only (confident/boundary FN and FP).
+Left: raw patch; right: layer3 overlay. The light-blue box is the labelled centre.
+**Limitation:** this figure contains no TP/TN controls; it is not evidence of where the
+model “looks,” and it is not a spatial-reliance test.
+
+Record: `docs/EXPERIMENT_LOG.md` Experiment 6;
+`outputs/metrics/pretrained_resnet18_gradcam_summary.json`. Canonical Grad-CAM
+regeneration is overwrite-protected and is not a quick-start command.
+
+## Standalone inference
+
+One local 96x96 `.tif` / `.tiff`, using a saved checkpoint. The library rebuilds
+architecture only (`weights_only=True`, `strict=True`), applies the checkpoint's ImageNet
+validation transform, and forwards batch size 1 under `model.eval()`,
+`torch.inference_mode()`, and deterministic cuDNN. The CLI writes nothing to disk. It
+does **not** download ImageNet weights.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif
@@ -241,174 +213,131 @@ ImageNet validation transform, and forwards batch size 1 under `model.eval()`,
 ```
 
 Arguments: positional image path; `--checkpoint`; `--device {auto,cpu,cuda}`; `--json`.
-There is no threshold override, config flag, directory mode, batch mode, or output-file
-flag.
+No threshold override, config flag, directory mode, batch mode, or output-file flag.
 
-`logit` is the raw one-logit output. `positive_probability` is the sigmoid score for the
-positive class. `prediction` is `positive_probability >=` the checkpoint threshold (0.5
-here, not claimed optimal). `predicted_class_score` is `p` when the prediction is
-positive and `1-p` otherwise; it is not a schema field named confidence. `margin` is the
-distance from the threshold. Positive description: metastatic tissue predicted in
-central 32x32 region. Negative description: metastatic tissue not predicted in central
-32x32 region.
+Default checkpoint: `outputs/checkpoints/pretrained_resnet18_best.pt` (git-ignored).
+A fresh clone cannot run this command until that file exists locally.
+
+`logit` is the raw one-logit output. `positive_probability` is the sigmoid score.
+`prediction` is `positive_probability >=` the checkpoint threshold (0.5 here, not claimed
+optimal). `predicted_class_score` is `p` if positive and `1-p` otherwise; there is no
+schema field named confidence. Positive description: metastatic tissue predicted in
+central 32x32 region. Negative: metastatic tissue not predicted in central 32x32 region.
 
 Scores are not calibrated clinical probabilities. Batch-size-1 scores need not be
-byte-identical to validation batch-64/37 scores. The model receives the full 96x96
-patch. This is classification, not segmentation or a causal explanation, and it does
-not claim patient/slide-independent generalisation or Kaggle test performance.
+byte-identical to validation batch-64/37 scores.
 
-### Reproducibility of these figures
+## Reproducibility and fresh-clone limitations
 
-Training runs with `cudnn.benchmark=True`, letting cuDNN time several convolution
-algorithms and keep the fastest. Evaluation does not:
-`scripts/evaluate_baseline.py` pins cuDNN to deterministic algorithms for the duration of
-inference, then restores the previous global state.
+- **Not committed:** raw images, `train_labels.csv`, `sample_submission.csv`, split CSV
+  caches, and **all checkpoints** (`*.pt`). This is deliberate.
+- **Committed:** metrics JSON/CSV, figures, provenance (`data/*.json`), source, and this
+  README. Those artifacts let a reader inspect recorded results without retraining.
+- A fresh clone **cannot** run evaluation or inference without a local checkpoint. Obtain
+  `outputs/checkpoints/pretrained_resnet18_best.pt` by retraining or by providing the
+  file separately. This repository does not host a checkpoint download.
+- Standalone inference does **not** download ImageNet weights. Training **may** download
+  the pinned `IMAGENET1K_V1` recipe (`resnet18-f37072fd.pth`) into the torchvision hub
+  cache.
+- Training uses `cudnn.benchmark=True`. Exact bitwise reproduction of a training run is
+  **not** promised.
+- Evaluation of a **saved** checkpoint pins `cudnn.deterministic=True`. On the baseline
+  checkpoint the autotuner gap was measured at 3e-6 ROC-AUC and 4 of 44,005 samples.
+  Reported metrics are the deterministic evaluations; two processes produced
+  byte-identical JSON for the selected ResNet18 checkpoint.
+- Seed is 42. The split is fixed. `configs/config.yaml` currently describes the completed
+  `pretrained_resnet18` experiment; historical configs live in each run's `*_summary.json`
+  and in git.
 
-The reason is measured, not precautionary. Which algorithm the autotuner picks depends on
-how loaded the machine was when it timed them, and two mathematically equivalent choices
-disagree in the last few floating-point digits:
+## Installation and data layout
 
-| | ROC-AUC | tn | fp | fn | tp |
-|---|---|---|---|---|---|
-| deterministic (what this pipeline now reports) | 0.979271927 | 25,701 | 481 | 2,868 | 14,955 |
-| autotuned, alternative algorithm | 0.979268938 | 25,701 | 481 | 2,872 | 14,951 |
-
-The gap is 3e-6 in ROC-AUC and 4 of 44,005 samples (0.009%), caused by 12 patches sitting
-within 0.001 of the threshold. That is far below any difference this project intends to
-measure, so model *selection* was never at risk — but a confusion matrix quoted in a
-report should reproduce exactly, and now does. Two consecutive evaluation runs in separate
-processes produce byte-identical output, and the numbers agree with the per-epoch training
-history.
-
-The converged run was re-evaluated twice in separate processes and produced a
-byte-identical artifact, so its reported numbers are reproducible in the same sense. The
-pretrained ResNet18 evaluation was also byte-identical across two processes
-(SHA-256 `2bc97976…f9429579`).
-
-Grad-CAM generation uses the same shared `deterministic_cudnn()` context as evaluation.
-Verification ran two independent noncanonical smoke generations; their CSV, JSON, and PNG
-bytes and per-CAM hashes were identical. Canonical Grad-CAM artifacts are pinned by
-SHA-256 in `docs/EXPERIMENT_LOG.md` Experiment 6. That does **not** claim the canonical
-128×2 run itself was executed twice.
-
-### Cost
-
-| | Baseline | Converged baseline | Pretrained ResNet18 |
-|---|---|---|---|
-| Wall-clock | 13.82 min (10 epochs) | 57.08 min (30 epochs) | 73.62 min (30 epochs) |
-| Peak reserved VRAM | 756 MiB | 744 MiB | 1,688 MiB |
-
-All three ran on an RTX 5060 Laptop GPU with 7.96 GiB. The converged run was budgeted at
-~41 minutes and took 57.08; per-epoch training time drifted from about 58 s early to about
-150 s late while VRAM stayed flat. ResNet18 showed a similar throughput drift (train time
-~80-160 s). **The cause has not been measured**, so no explanation is offered here beyond
-the observation itself.
-
-Per-epoch metrics for each run are in `outputs/metrics/<tag>_history.csv`, and the
-deterministic evaluation of each saved checkpoint is in
-`outputs/metrics/<tag>_evaluation.json`.
-
-## Repository layout
-
-```
-configs/config.yaml      hyperparameters; the source of truth for a run
-src/
-  utils.py               repo-root discovery, path resolution, seeding, config loading
-  split.py               deterministic stratified split
-  dataset.py             Dataset and DataLoader construction
-  transforms.py          augmentation and normalisation
-  normalization_stats.py exact per-channel mean/std over an explicit set of images
-  model.py               BaselineCNN and ResNet18 registry (architecture-only build)
-  metrics.py             ROC-AUC, accuracy, precision, recall, F1, confusion matrix
-  trainer.py             train/validate loops and checkpoint I/O
-  error_analysis.py      Phase 6 identified batches, gates, figures
-  gradcam.py             Phase 7 Grad-CAM primitive and descriptors
-  predict.py             Phase 8 standalone inference library (no CLI)
-  eda_utils.py           helpers for the EDA notebook
-scripts/
-  make_split.py          generate the split artifacts
-  verify_data_pipeline.py  21 checks on split, Dataset, transforms, DataLoader
-  verify_model.py        model shape/gradient checks and a VRAM probe
-  train_baseline.py      train the configured experiment
-  evaluate_baseline.py   evaluate a saved checkpoint on the validation split
-  compute_normalization_stats.py  measure train-only channel statistics
-  verify_normalization_stats.py   92 checks on those statistics and the preset
-  verify_resnet18.py     Phase 5 ResNet18 construction, init/rebuild, VRAM, subset smoke
-  analyze_errors.py      Phase 6 frozen-checkpoint error analysis
-  verify_error_analysis.py  Phase 6 units, evaluator SHA regression, remainder smoke
-  generate_gradcam.py    Phase 7 frozen-checkpoint Grad-CAM
-  verify_gradcam.py      Phase 7 units, locked IDs, two-run smoke
-  predict.py             Phase 8 one-image CLI
-  verify_predict.py      Phase 8 gates A-G
-notebooks/01_eda.ipynb   exploratory data analysis
-```
-
-## Usage
-
-Windows, Python 3.12, with a CUDA 12.8 PyTorch build:
+Windows, Python 3.12, CUDA 12.8 PyTorch wheels (see `requirements.txt`):
 
 ```powershell
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
-.\.venv\Scripts\python.exe scripts\make_split.py
-.\.venv\Scripts\python.exe scripts\verify_data_pipeline.py
-.\.venv\Scripts\python.exe scripts\verify_model.py
-.\.venv\Scripts\python.exe scripts\verify_normalization_stats.py
-.\.venv\Scripts\python.exe scripts\verify_resnet18.py
-.\.venv\Scripts\python.exe scripts\train_baseline.py
-.\.venv\Scripts\python.exe scripts\evaluate_baseline.py
 ```
 
-`verify_normalization_stats.py` reads no image and needs no GPU; it checks the committed
-statistics artifact and the transform pipeline against it. Re-measuring the statistics is a
-separate, much slower step and refuses to overwrite the existing artifact:
+Expected raw data at the repository root (not committed, about 5.7 GiB of TIFF):
 
-```powershell
-.\.venv\Scripts\python.exe scripts\compute_normalization_stats.py
+```text
+train/
+test/
+train_labels.csv
+sample_submission.csv
 ```
 
-`train_baseline.py` trains whichever experiment `configs/config.yaml` currently describes
-and names its artifacts after `experiment.name`. The file currently describes the
-completed `pretrained_resnet18` run. `evaluate_baseline.py` defaults to
-`--tag baseline_cnn`, so evaluating another run needs the tag:
+There is no Kaggle CLI in this stack. Place the files yourself.
 
-```powershell
-.\.venv\Scripts\python.exe scripts\evaluate_baseline.py --tag pretrained_resnet18
-```
+## Safe usage commands
 
-Error analysis of the frozen checkpoint (does not train):
-
-```powershell
-.\.venv\Scripts\python.exe scripts\verify_error_analysis.py
-.\.venv\Scripts\python.exe scripts\analyze_errors.py --tag pretrained_resnet18
-```
-
-Grad-CAM of the frozen checkpoint (does not train; canonical mode refuses a subset):
-
-```powershell
-.\.venv\Scripts\python.exe scripts\verify_gradcam.py
-.\.venv\Scripts\python.exe scripts\generate_gradcam.py --mode canonical
-```
-
-Standalone inference of one local TIFF (does not train; writes no files):
+**Primary example — one local TIFF, after the checkpoint is present:**
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif
 .\.venv\Scripts\python.exe scripts\predict.py path\to\patch.tif --json
 ```
 
-Checkpoints are written to `outputs/checkpoints/` and are not committed.
+**Verifiers** (do not train; do not overwrite canonical metrics or figures):
 
-## Status
+```powershell
+.\.venv\Scripts\python.exe scripts\verify_data_pipeline.py
+.\.venv\Scripts\python.exe scripts\verify_model.py
+.\.venv\Scripts\python.exe scripts\verify_predict.py
+```
 
-Done: EDA, deterministic split, verified data pipeline, baseline CNN, converged baseline
-CNN, dataset-specific normalisation (no practical improvement; ImageNet retained),
-ImageNet-pretrained ResNet18 (practical improvement; new reference **0.997116**),
-descriptive error analysis of that model on the model-selection split (398 FN / 484 FP;
-rare low-texture positives were disproportionately difficult; coarse centre/border
-statistics did not separate errors), Grad-CAM on 128 preregistered samples (no single
-consistent centre-concentration pattern on layer3; not spatial reliance), and standalone
-inference of one local TIFF from the frozen checkpoint (batch size 1; not clinical
-deployment).
+**Training and evaluation require local data and a checkpoint policy.**
+`scripts/train_baseline.py` trains the experiment in `configs/config.yaml` and **refuses**
+if that tag's artifacts already exist, unless `--force` is given. `--force` deletes the
+tag's checkpoint and committed metrics; do not use it on `pretrained_resnet18` or earlier
+canonical tags. `scripts/evaluate_baseline.py --tag pretrained_resnet18` needs
+`outputs/checkpoints/pretrained_resnet18_best.pt` and would overwrite that tag's
+evaluation JSON if rerun.
 
-Not yet implemented: threshold analysis, Kaggle submission generation.
+Error-analysis and Grad-CAM **canonical** regenerations are overwrite-protected. Use the
+committed artifacts; do not treat `analyze_errors.py` or
+`generate_gradcam.py --mode canonical` as quick start.
+
+Optional split generation (refuses overwrite without `--force`):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\make_split.py
+```
+
+## Repository structure
+
+```
+configs/config.yaml      current experiment hyperparameters
+src/                     importable library (no CLI)
+scripts/                 entry points, including predict.py
+notebooks/01_eda.ipynb   exploratory data analysis
+data/                    committed provenance JSON; split CSVs are regenerable
+outputs/metrics/         committed evaluation, error, and Grad-CAM tables
+outputs/figures/         committed EDA, error, and Grad-CAM figures
+outputs/checkpoints/     git-ignored *.pt
+docs/                    ROADMAP, CURRENT_STATE, ARCHITECTURE, EXPERIMENT_LOG
+```
+
+`src/predict.py` is the inference library; `scripts/predict.py` is the CLI. There is one
+training entry point, `scripts/train_baseline.py`.
+
+## Limitations and future work
+
+- No patient, slide, or WSI metadata. The random patch split **may be optimistic** and
+  does not measure independent cross-slide generalisation. No such claim is made.
+- Error analysis and Grad-CAM used the **model-selection** split, not a new test.
+- The Kaggle test set was never used for selection, tuning, or scientific conclusions.
+- Threshold 0.5 is untuned and is **not** claimed optimal. Most errors were not
+  immediately adjacent to it; larger movements remain untested pending an explicit
+  clinical error-cost.
+- One seed. Training-run variance has never been estimated.
+- Model scores are uncalibrated; they are not clinical probabilities.
+- Grad-CAM is layer- and resolution-dependent (6x6 or 3x3 upsampled to 96x96).
+- This is not clinical deployment.
+- ResNet18's gain is a **system** result. Do not attribute it to pretraining,
+  architecture, or learning rate alone.
+
+**Project state.** Phases 0–9 are complete. **Next:** 10-minute presentation plus 2
+minutes Q&A (Phase 10). Threshold analysis is unnumbered future work. ResNet34 remains
+deferred. EfficientNet-B0 remains optional. Kaggle submission generation is not
+implemented.
