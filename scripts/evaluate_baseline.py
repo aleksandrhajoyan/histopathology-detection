@@ -30,7 +30,7 @@ from torch import nn  # noqa: E402
 
 from src.dataset import HistopathologyDataset, build_dataloader  # noqa: E402
 from src.metrics import compute_binary_metrics  # noqa: E402
-from src.model import build_model, count_parameters  # noqa: E402
+from src.model import architecture_kwargs, build_model, count_parameters  # noqa: E402
 from src.split import load_split  # noqa: E402
 from src.trainer import load_checkpoint, resolve_device, validate_one_epoch  # noqa: E402
 from src.transforms import build_val_transform  # noqa: E402
@@ -120,14 +120,17 @@ def main() -> int:
     batch_size = args.batch_size or int(config["batch_size"])
     num_workers = args.num_workers if args.num_workers is not None else int(config["num_workers"])
 
-    # Rebuild the architecture from the recorded arguments, then load the weights. This
-    # is why the checkpoint stores config rather than a pickled module.
-    model = build_model(
-        model_cfg["name"],
-        in_channels=int(model_cfg["in_channels"]),
-        num_classes=int(model_cfg["num_classes"]),
-        dropout=float(model_cfg["dropout"]),
-    )
+    # Rebuild from recorded architecture kwargs only. Do NOT apply initialization:
+    # that would re-download ImageNet weights and then overwrite them with the
+    # checkpoint. Evaluation must work offline from the saved state_dict.
+    # Experiment 1's checkpoint predates the top-level model_kwargs key; fall back to
+    # config["model"] through architecture_kwargs so that run remains evaluable.
+    model_kwargs = checkpoint.get("model_kwargs")
+    if not isinstance(model_kwargs, dict):
+        model_kwargs = config.get("model_kwargs")
+    if not isinstance(model_kwargs, dict):
+        model_kwargs = architecture_kwargs(str(model_cfg["name"]), model_cfg)
+    model = build_model(str(model_cfg["name"]), **model_kwargs)
     missing, unexpected = model.load_state_dict(checkpoint["model_state_dict"], strict=True)
     if missing or unexpected:
         raise RuntimeError(f"state_dict mismatch: missing={missing} unexpected={unexpected}")

@@ -48,7 +48,12 @@ from torch import nn  # noqa: E402
 
 from src.dataset import HistopathologyDataset, build_dataloader  # noqa: E402
 from src.metrics import compute_binary_metrics  # noqa: E402
-from src.model import build_model, count_parameters  # noqa: E402
+from src.model import (  # noqa: E402
+    apply_initialization,
+    architecture_kwargs,
+    build_model,
+    count_parameters,
+)
 from src.split import load_split  # noqa: E402
 from src.trainer import (  # noqa: E402
     EarlyStopping,
@@ -306,20 +311,23 @@ def main() -> int:
     print(f"  val samples   : {len(val_ds):,} ({len(val_loader):,} batches)")
 
     # --- Model, loss, optimizer ---------------------------------------------------
-    model = build_model(
-        model_cfg["name"],
-        in_channels=int(model_cfg["in_channels"]),
-        num_classes=int(model_cfg["num_classes"]),
-        dropout=float(model_cfg["dropout"]),
-    ).to(device)
+    # architecture_kwargs strips training-only keys (initialization) so evaluation can
+    # rebuild from model_kwargs without downloading pretrained weights.
+    model_name = str(model_cfg["name"])
+    model_kwargs = architecture_kwargs(model_name, model_cfg)
+    model = build_model(model_name, **model_kwargs)
+    initialization = apply_initialization(model, name=model_name, model_cfg=model_cfg)
+    model = model.to(device)
     trainable, total = count_parameters(model)
-    print(f"  model         : {model_cfg['name']} ({trainable:,} trainable parameters)")
-
-    model_kwargs = {
-        "in_channels": int(model_cfg["in_channels"]),
-        "num_classes": int(model_cfg["num_classes"]),
-        "dropout": float(model_cfg["dropout"]),
-    }
+    print(f"  model         : {model_name} ({trainable:,} trainable / {total:,} total)")
+    init_scheme = str(initialization.get("scheme", "random"))
+    if init_scheme == "imagenet_pretrained":
+        print(
+            f"  initialization: {initialization['weights_name']} "
+            f"(backbone only; fc randomly initialised)"
+        )
+    else:
+        print(f"  initialization: {init_scheme}")
 
     criterion = nn.BCEWithLogitsLoss()
     optimizer = torch.optim.AdamW(
@@ -353,6 +361,7 @@ def main() -> int:
         "early_stopping": dict(early_cfg) if early_stopping is not None else None,
         "model": dict(model_cfg),
         "model_kwargs": model_kwargs,
+        "initialization": initialization,
         "data": dict(data_cfg),
         "train_samples": len(train_ds),
         "val_samples": len(val_ds),
@@ -438,6 +447,7 @@ def main() -> int:
                 extra={
                     "experiment": tag,
                     "model_kwargs": model_kwargs,
+                    "initialization": initialization,
                     "metrics": metrics.to_dict(),
                     "learning_rate": epoch_lr,
                     "early_stopping_state": (

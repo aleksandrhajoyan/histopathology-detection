@@ -51,7 +51,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import torch  # noqa: E402
 
 import train_baseline  # noqa: E402
-from src.model import build_model, count_parameters  # noqa: E402
+from src.model import (  # noqa: E402
+    RESNET18_BINARY_PARAMETER_COUNT,
+    build_model,
+    count_parameters,
+)
 from src.trainer import EarlyStopping, load_checkpoint, save_checkpoint  # noqa: E402
 from src.utils import ProjectPaths, get_paths, load_config  # noqa: E402
 
@@ -538,11 +542,32 @@ def inspect_artifacts(paths) -> None:
         f"missing={list(result.missing_keys)} unexpected={list(result.unexpected_keys)}",
     )
     trainable, _ = count_parameters(model)
+    recorded = int(checkpoint["config"]["trainable_parameters"])
     check(
-        "rebuilt model has the baseline parameter count",
-        trainable == 93601,
-        f"{trainable:,} parameters",
+        "rebuilt model parameter count matches the recorded run",
+        trainable == recorded,
+        f"{trainable:,} vs recorded {recorded:,}",
     )
+    model_name = str(checkpoint["config"]["model"]["name"])
+    if model_name == "resnet18":
+        init = checkpoint.get("initialization") or checkpoint["config"].get(
+            "initialization"
+        )
+        check(
+            "resnet18 records imagenet_pretrained initialization provenance",
+            isinstance(init, dict) and init.get("scheme") == "imagenet_pretrained",
+            str(init),
+        )
+        check(
+            "resnet18 model_kwargs contain only architecture rebuild keys",
+            set(checkpoint["model_kwargs"]) == {"num_classes"},
+            str(checkpoint["model_kwargs"]),
+        )
+        check(
+            "resnet18 1-logit parameter count matches the architecture constant",
+            trainable == RESNET18_BINARY_PARAMETER_COUNT,
+            f"{trainable:,} vs {RESNET18_BINARY_PARAMETER_COUNT:,}",
+        )
     finite = all(torch.isfinite(t).all() for t in checkpoint["model_state_dict"].values())
     check("all saved weights are finite", bool(finite), "no NaN or Inf in the state_dict")
 

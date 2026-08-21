@@ -11,36 +11,40 @@
 # artifacts -- outputs/metrics/<name>_summary.json and the "config" block inside
 # outputs/checkpoints/<name>_best.pt -- plus this file's history in git.
 #
-# Current experiment: dataset_normalized_baseline_cnn.  STATUS: COMPLETE.
-#   Canonical deterministic ROC-AUC 0.9876085411262334. Delta versus
-#   converged_baseline_cnn (0.9876535381681399): -4.499704190652487e-05.
-#   Preregistered category: no practically meaningful difference (abs(delta) < 0.0010).
-#   ImageNet normalisation retained as the incumbent. Project reference remains
-#   0.9876535381681399. No statistical equivalence or population-level causal claim
-#   is available. One scientific variable moved: data.normalization (imagenet ->
-#   histopathology_train). experiment.name is metadata that names artifacts only.
-#   Architecture, resolution, split, augmentation, optimizer, learning rate, weight
-#   decay, batch size, loss, seed, scheduler, early stopping, threshold, and the
-#   absence of class weighting and pretrained weights were byte-for-byte what produced
-#   converged_baseline_cnn. Decision bands: docs/ROADMAP.md; full record:
-#   docs/EXPERIMENT_LOG.md Experiment 3.
+# Current experiment: pretrained_resnet18.  STATUS: IMPLEMENTED, NOT YET TRAINED.
+#   Phase 5 / Experiment 4. Complete-system comparison against the project reference
+#   converged_baseline_cnn deterministic ROC-AUC 0.9876535381681399. Never compare
+#   against the under-trained 10-epoch baseline 0.97927192701084.
+#
+#   Scientific question: does this ImageNet-pretrained ResNet18 modelling system beat
+#   the converged from-scratch BaselineCNN on the fixed validation split?
+#   This CANNOT isolate pretraining, architecture, or learning rate. Those move
+#   together by design. Training-run variance is unknown. One seed is not a
+#   significance test. Protocol and decision rule: docs/ROADMAP.md Phase 5.
+#
+#   Changed versus Experiment 2: architecture (resnet18), initialisation
+#   (IMAGENET1K_V1), peak LR (1e-4), eta_min (1e-6), experiment.name, model.name.
+#   Held: split, native 96x96, ImageNet normalisation, D4 augmentation, AdamW,
+#   weight decay 1e-4, batch 64, seed 42, BCEWithLogitsLoss, cosine T_max=30,
+#   early stopping patience 7, FP32, no class weights, no AMP, unmodified stem.
 
 experiment:
   # Artifact prefix and the identity of the run. Every output is named <name>_*, which is
   # what keeps a new experiment from overwriting an earlier one's checkpoint or metrics.
-  name: dataset_normalized_baseline_cnn
+  name: pretrained_resnet18
 
-# Paths are not configured here. src/utils.ProjectPaths derives every location from the
+# Paths are not configured here. src.utils.ProjectPaths derives every location from the
 # repository root, which it finds at runtime by searching upward for pyproject.toml, and
 # nothing reads a "paths" section from this file. A block here would look authoritative
 # while having no effect.
 
 data:
   # Native patch resolution. Not cropped to the 32x32 label region and not upscaled to
-  # 224x224: Phase 1 measured class signal spread across the whole patch.
-  # These three are provenance rather than settings: the pipeline takes them from the
-  # constants in src/utils.py, and train_baseline.py copies this whole block into the
-  # checkpoint so a saved run records the data it was trained on.
+  # 224x224: Phase 1 measured class signal spread across the whole patch, and upscaling
+  # invents no information at ~5.4x the pixels. These three are provenance rather than
+  # settings: the pipeline takes them from the constants in src/utils.py, and
+  # train_baseline.py copies this whole block into the checkpoint so a saved run records
+  # the data it was trained on.
   image_size: 96
   channels: 3
   image_extension: .tif
@@ -50,29 +54,12 @@ data:
   seed: 42
 
   # Preset name resolved by src/transforms.resolve_normalization.
-  # "imagenet" matches the pretraining distribution of the planned backbone;
-  # "unit" leaves tensors in [0, 1] for a from-scratch CNN;
-  # "histopathology_train" is this dataset's own measured mean/std, estimated over the
-  # 176,020 training images only and frozen in data/train_normalization_stats.json.
-  #
-  # The only INTENTIONALLY CHANGED scientific protocol variable of this experiment. It was
-  # "imagenet" for baseline_cnn and converged_baseline_cnn, and every other protocol value
-  # is held at what produced converged_baseline_cnn.
-  #
-  # What that does and does not license. The observed delta will be a SINGLE-SEED
-  # comparison, and training is not bitwise reproducible across processes because
-  # cudnn.benchmark stays on. Training-run variance has never been estimated in this project
-  # -- no experiment has been repeated at a second seed -- so the run-to-run spread of
-  # validation ROC-AUC is unknown, and an observed delta cannot be decomposed into the
-  # effect of this line and the effect of run-to-run variation. The run therefore CANNOT
-  # establish a population-level causal effect of normalisation; it measures one paired
-  # outcome under one fixed protocol at one seed. The preregistered bands in
-  # docs/ROADMAP.md are practical decision thresholds, not a significance test.
-  #
-  # The same preset is applied to the train and the validation transform: the estimator saw
-  # no validation pixel, and applying a frozen transform to held-out data is what deployment
-  # does. Changing it back to "imagenet" reproduces the Phase 3 protocol exactly.
-  normalization: histopathology_train
+  # ImageNet remains the incumbent after Experiment 3 (from-scratch BaselineCNN, delta
+  # -4.50e-5, inside abs(delta) < 0.0010). Experiment 3 does not decide pretrained-model
+  # normalisation; ImageNet is chosen here because IMAGENET1K_V1 was trained on it, and
+  # because matching Experiment 2's preprocessing keeps normalisation out of this
+  # system's confounds.
+  normalization: imagenet
 
 augmentation:
   # Lossless dihedral-group (D4) symmetry only. Colour, blur, and crop augmentations are
@@ -98,21 +85,25 @@ loader:
   drop_last: false
 
 model:
-  name: baseline_cnn
-  dropout: 0.2
-  in_channels: 3
+  name: resnet18
   num_classes: 1
+  # Training-only. evaluate_baseline.py rebuilds from model_kwargs (num_classes) and
+  # never reads this block as a constructor argument, so evaluation cannot download
+  # weights. The enum is pinned; DEFAULT and IMAGENET1K_V2 are different recipes.
+  initialization:
+    scheme: imagenet_pretrained
+    weights_enum: IMAGENET1K_V1
 
 training:
   # Upper bound on the budget, not a target: early stopping decides when to finish.
-  # Raised from the baseline's 10 because that run had not converged.
   epochs: 30
-  # The single source of truth for batch size. Measured at 756 MiB peak reserved VRAM
-  # during the full baseline run, 9.3% of the RTX 5060 Laptop's 7.96 GiB. Held at the
-  # baseline's value so per-step gradient noise is unchanged.
+  # Held at 64 so per-step gradient noise stays comparable to Experiments 1-3. Do not
+  # silently reduce it if VRAM is tight: that is a protocol change and needs a stop.
   batch_size: 64
-  # Peak / initial rate. The scheduler below decays from here.
-  learning_rate: 0.001
+  # Peak / initial rate. 1e-4 rather than the baseline's 1e-3: 1e-3 is an aggressive
+  # from-scratch rate and is a HYPOTHESIS-level risk to pretrained features. This is a
+  # model-appropriate choice and is one of the variables that move with the system.
+  learning_rate: 0.0001
   weight_decay: 0.0001
   optimizer: adamw
   loss: bce_with_logits
@@ -125,28 +116,14 @@ training:
   threshold: 0.5
 
   scheduler:
-    # Set name to "none" for a constant learning rate, which is what the baseline ran.
-    #
-    # Motivated by measurement rather than convention. Across the baseline's 10 epochs
-    # validation ROC-AUC rose fairly steadily while the threshold-dependent metrics at the
-    # fixed, untuned 0.5 threshold varied substantially between epochs: epoch 2 scored
-    # precision 0.617 at recall 0.950, epoch 6 precision 0.961 at recall 0.778. What was
-    # measured is variation in those threshold-dependent metrics, not a direct measurement
-    # of a learned decision boundary moving. Experiment 2 changed the epoch budget, the
-    # cosine schedule, and the early-stopping configuration together, so no
-    # component-specific attribution is available from it.
     name: cosine_annealing
-    # Must equal training.epochs: the cosine is defined over the whole budget, so a
-    # T_max shorter than the run would restart the cycle and a longer one would stop the
-    # decay part-way. Omitting t_max entirely makes it default to the effective epoch
-    # count, in which case --epochs does set the schedule length.
+    # Must equal training.epochs: the cosine is defined over the whole budget.
     t_max: 30
-    eta_min: 0.00001
+    # 1e-6 keeps the same 100x peak-to-floor ratio as Experiment 2 (1e-3 -> 1e-5).
+    eta_min: 0.000001
     # Validated, not merely declared: build_scheduler raises ValueError on any value
     # other than "epoch", because the loop hard-codes one scheduler.step() per epoch
-    # after that epoch's validation pass. So the rate recorded in the history CSV is the
-    # rate the epoch was actually trained with, and epoch 1 always runs at the full
-    # learning_rate above.
+    # after that epoch's validation pass.
     step_per: epoch
 
   early_stopping:
@@ -154,9 +131,6 @@ training:
     # cannot alter which weights are kept: the monitored metric and the checkpoint
     # criterion are the same quantity, so the run always ends holding its best epoch.
     enabled: true
-    # Generous relative to the oscillation seen in the baseline, where ROC-AUC twice
-    # dipped for a single epoch before recovering to a new high. Patience below about 3
-    # would have ended that run prematurely.
     patience: 7
     monitor: val_roc_auc
     mode: max
