@@ -63,7 +63,9 @@ NEVER replace the PyTorch installation or install another CUDA build.
 - Threshold 0.5 is a reporting convention, not a tuned value.
 - NEVER use the Kaggle test set for model selection or threshold tuning.
 - NEVER fabricate patient/slide grouping; the dataset has none. NEVER claim
-  cross-slide generalisation. Validation is an upper bound.
+  cross-slide generalisation. Because patient/slide/WSI metadata is unavailable, the
+  random patch split may produce an optimistic validation estimate and does not measure
+  independent cross-slide generalisation. Do not call it a proven upper bound.
 - Do not resize to 224x224 by reflex. Native 96x96 unless an experiment says otherwise.
 - Do not assume ImageNet transfer learning is automatically better.
 

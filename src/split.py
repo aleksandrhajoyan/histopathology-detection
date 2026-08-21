@@ -24,9 +24,11 @@ What this split cannot do
 -------------------------
 Phase 1 established that the dataset ships only ``id`` and ``label``: there is no slide,
 patient, or coordinate metadata, so a whole-slide-image-grouped split is impossible.
-Patches from one WSI can therefore land on both sides, and validation scores should be
-read as an upper bound on cross-slide generalisation. Exact duplicates were measured at
-zero, so that particular leakage path is closed.
+Whether patches cut from the same WSI land on both sides therefore cannot be checked
+either way. Because that metadata is unavailable, the random patch split may produce an
+optimistic validation estimate, and it does not measure independent cross-slide
+generalisation. Exact duplicates were measured at zero, so that particular leakage path
+is closed.
 
 Splitting procedure (auditable, order-independent)
 --------------------------------------------------

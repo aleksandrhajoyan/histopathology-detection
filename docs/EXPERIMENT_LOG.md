@@ -156,11 +156,13 @@ processes. Training deliberately keeps `benchmark=True` for speed.
    below epoch 9's 0.192596. The 10 epochs were a budget, not a convergence point.
 3. ROC-AUC peaked at epoch 9 while validation loss kept improving — a divergence between
    ranking quality and calibrated loss.
-4. **The operating point is unstable.** ROC-AUC climbed fairly steadily while precision
-   and recall lurched: epoch 2 gave precision 0.617 at recall 0.950; epoch 6 gave
-   precision 0.961 at recall 0.778. The ranking was learning; where the decision boundary
-   sat was not settling. Standard deviation of `val_loss` over the last five epochs was
-   0.023, large next to the 0.007 total improvement across those same epochs.
+4. **The operating-point metrics are unstable.** Threshold-dependent metrics at the fixed,
+   untuned 0.5 threshold varied substantially between epochs: epoch 2 gave precision 0.617
+   at recall 0.950; epoch 6 gave precision 0.961 at recall 0.778, while ROC-AUC climbed
+   fairly steadily over the same span. What is measured is variation in threshold-dependent
+   metrics, not a directly observed movement of a learned decision boundary. Standard
+   deviation of `val_loss` over the last five epochs was 0.023, large next to the 0.007
+   total improvement across those same epochs.
    **HYPOTHESIS:** a constant AdamW rate of 1e-3 held to the final epoch is the cause.
    This is the motivation for Experiment 2 and is not established fact.
 5. At threshold 0.5 the model is conservative: 35.08% predicted positive against a true
@@ -170,9 +172,10 @@ processes. Training deliberately keeps `benchmark=True` for speed.
 - Not converged; the score is not demonstrated to be the architecture's ceiling.
 - Threshold never tuned, so accuracy/precision/recall/F1 describe one arbitrary operating
   point.
-- No slide/patient metadata exists, so patches from one WSI may span the split.
-  Validation is an **upper bound** on cross-slide generalisation. No cross-slide claim
-  is made.
+- No slide/patient metadata exists, so whether patches from one WSI span the split cannot
+  be checked. Because that metadata is unavailable, the random patch split **may produce
+  an optimistic validation estimate** and does not measure independent cross-slide
+  generalisation. No cross-slide claim is made.
 - ImageNet normalisation was used for a from-scratch model, although the dataset's own
   channel means (≈0.70/0.55/0.70) are far from ImageNet's. Untested confound.
 - **HYPOTHESIS (untested):** the low-texture negative population found in EDA may permit
@@ -183,7 +186,7 @@ processes. Training deliberately keeps `benchmark=True` for speed.
 
 ## Experiment 2 — Converged Baseline
 
-**Status: READY TO RUN — NOT EXECUTED. NO RESULTS EXIST.**
+**Status: COMPLETE. Executed 20-21 August 2026. Results measured and recorded below.**
 
 **Tag:** `converged_baseline_cnn`
 
@@ -283,10 +286,13 @@ across all 30 steps: **1.084e-19**.
 `eta_min` (1e-5) is reached only after the 30th step, i.e. it would be epoch 31's rate
 and is never used for training.
 
-### Expected cost (extrapolated, not measured at 30 epochs)
+### Expected cost (PREDICTION recorded before the run — see Results for what was measured)
 - Runtime: ~41 minutes (30 × 82.9 s measured per-epoch). Less if early stopping fires.
 - Peak VRAM: ~760 MiB. The baseline measured 756 MiB; the 3-epoch smoke run measured
   764 MiB.
+
+The VRAM prediction held. The runtime prediction did **not**: the run took 57.08 minutes.
+Recorded and analysed under "Measured surprise" below.
 
 ### Pre-run verification (COMPLETE, all passed)
 - Cosine schedule matches the closed form over all 30 steps; starts at exactly 1e-3,
@@ -324,58 +330,250 @@ criterion moves with it. See `docs/ARCHITECTURE.md` section 12 and the TODO in
 
 ### Results
 
-**NOT YET RUN. No metrics, no checkpoint, no conclusions. Nothing below is filled in.**
+**MEASURED FACTS.** Canonical values come from
+`outputs/metrics/converged_baseline_cnn_evaluation.json` (`cudnn_deterministic: true`).
+Per-epoch values come from `converged_baseline_cnn_history.csv`; run-level values from
+`converged_baseline_cnn_summary.json`.
 
-To be completed from `outputs/metrics/converged_baseline_cnn_evaluation.json` (canonical,
-deterministic cuDNN) and `outputs/metrics/converged_baseline_cnn_summary.json`.
+#### Run-level outcome
+| Quantity | Value |
+|---|---|
+| Epochs trained | **30 of 30 allowed** |
+| `stopped_early` | **false — early stopping did NOT fire** |
+| Worst bad-epoch streak | **2** (epoch 15), against patience 7 |
+| Best epoch | **30 — the final epoch of the budget** |
+| Best validation ROC-AUC (canonical, deterministic) | **0.9876535381681399** |
+| Best validation ROC-AUC (training-time, `benchmark=True`) | 0.9876496240308834 |
+| Learning rate epoch 30 trained at | 1.2711661792704668e-05 |
+| Scheduler rate after the 30th step | 1e-05 (`eta_min`, never used to train) |
 
-#### Cost
-- Training time: _pending_
-- Mean seconds per epoch: _pending_
-- Peak VRAM: _pending_
-- Epochs run vs allowed, and whether early stopping fired: _pending_
+#### Cost (measured)
+- **Training time: 3,424.87 s = 57.08 min** for 30 epochs.
+- Train phase 2,587.9 s total, mean **86.3 s/epoch** (min 57.09, max 151.6).
+- Validation phase 836.2 s total, mean **27.9 s/epoch**.
+- **Peak VRAM: 744 MiB reserved**, flat across all 30 epochs — 9.1% of 7.96 GiB.
 
 #### Per-epoch history
-_pending — to be transcribed from `converged_baseline_cnn_history.csv` (16 columns)._
+Learning rate is the rate the epoch was trained at. `bad` is
+`epochs_without_improvement`.
 
-| Epoch | train_loss | val_loss | ROC-AUC | Accuracy | Precision | Recall | F1 | LR |
-|---|---|---|---|---|---|---|---|---|
-| _pending_ | | | | | | | | |
+| Epoch | LR | train_loss | val_loss | ROC-AUC | Accuracy | Precision | Recall | F1 | bad |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0.00100000 | 0.369158 | 0.375803 | 0.926478 | 0.828860 | 0.929980 | 0.624474 | 0.747206 | 0 |
+| 2 | 0.00099729 | 0.324763 | 0.731013 | 0.921976 | 0.737098 | 0.612855 | 0.952758 | 0.745909 | 1 |
+| 3 | 0.00098918 | 0.287974 | 0.281989 | 0.953182 | 0.888308 | 0.849848 | 0.879650 | 0.864492 | 0 |
+| 4 | 0.00097577 | 0.262900 | 0.418634 | 0.957615 | 0.835155 | 0.724576 | 0.956629 | 0.824588 | 0 |
+| 5 | 0.00095721 | 0.245156 | 0.217168 | 0.970396 | 0.912260 | 0.941110 | 0.835662 | 0.885257 | 0 |
+| 6 | 0.00093368 | 0.230887 | 0.238116 | 0.965626 | 0.904215 | 0.949406 | 0.806486 | 0.872129 | 1 |
+| 7 | 0.00090546 | 0.219584 | 0.214824 | 0.973848 | 0.920145 | 0.886208 | 0.921113 | 0.903323 | 0 |
+| 8 | 0.00087286 | 0.210142 | 0.216483 | 0.974907 | 0.912124 | 0.967068 | 0.810638 | 0.881971 | 0 |
+| 9 | 0.00083622 | 0.202955 | 0.182685 | 0.979437 | 0.928735 | 0.959399 | 0.860461 | 0.907241 | 0 |
+| 10 | 0.00079595 | 0.196975 | 0.185423 | 0.978041 | 0.930462 | 0.948315 | 0.876059 | 0.910756 | 1 |
+| 11 | 0.00075250 | 0.190228 | 0.173810 | 0.980239 | 0.935326 | 0.947422 | 0.889693 | 0.917650 | 0 |
+| 12 | 0.00070633 | 0.186052 | 0.181015 | 0.981802 | 0.928508 | 0.971960 | 0.847949 | 0.905729 | 0 |
+| 13 | 0.00065796 | 0.181999 | 0.167178 | 0.982303 | 0.936507 | 0.959518 | 0.880379 | 0.918247 | 0 |
+| 14 | 0.00060792 | 0.179230 | 0.183826 | 0.981883 | 0.932144 | 0.900416 | 0.935982 | 0.917854 | 1 |
+| 15 | 0.00055674 | 0.173366 | 0.189615 | 0.978995 | 0.925031 | 0.968456 | 0.842339 | 0.901005 | 2 |
+| **16** | 0.00050500 | 0.172295 | 0.153956 | **0.983954** | 0.943847 | 0.951583 | 0.907535 | 0.929037 | 0 |
+| 17 | 0.00045326 | 0.168556 | 0.156645 | 0.984549 | 0.941098 | 0.966208 | 0.885541 | 0.924117 | 0 |
+| 18 | 0.00040208 | 0.167090 | 0.149629 | 0.985334 | 0.946052 | 0.945962 | 0.919318 | 0.932449 | 0 |
+| 19 | 0.00035204 | 0.163052 | 0.150266 | 0.985453 | 0.944211 | 0.964964 | 0.894743 | 0.928528 | 0 |
+| 20 | 0.00030367 | 0.161530 | 0.151581 | 0.985396 | 0.945324 | 0.936668 | 0.927734 | 0.932180 | 1 |
+| 21 | 0.00025750 | 0.159793 | 0.152789 | 0.985736 | 0.942438 | 0.970230 | 0.885036 | 0.925677 | 0 |
+| 22 | 0.00021405 | 0.157584 | 0.144851 | 0.986920 | 0.945529 | 0.968477 | 0.894631 | 0.930090 | 0 |
+| 23 | 0.00017378 | 0.155710 | 0.146114 | 0.986252 | 0.946688 | 0.939513 | 0.928127 | 0.933785 | 1 |
+| 24 | 0.00013714 | 0.155089 | 0.140468 | 0.987116 | 0.950278 | 0.951591 | 0.924255 | 0.937724 | 0 |
+| 25 | 0.00010454 | 0.153217 | 0.139714 | 0.987316 | 0.948301 | 0.962518 | 0.907704 | 0.934307 | 0 |
+| 26 | 0.00007632 | 0.152000 | 0.140227 | 0.987400 | 0.948324 | 0.966909 | 0.903327 | 0.934037 | 0 |
+| 27 | 0.00005279 | 0.151336 | 0.138172 | 0.987450 | 0.950278 | 0.959286 | 0.916120 | 0.937206 | 0 |
+| 28 | 0.00003423 | 0.150002 | 0.137688 | 0.987479 | 0.950233 | 0.959659 | 0.915615 | 0.937120 | 0 |
+| 29 | 0.00002082 | 0.150143 | 0.137202 | 0.987560 | 0.951051 | 0.957382 | 0.920103 | 0.938373 | 0 |
+| **30** | 0.00001271 | 0.149767 | 0.136955 | **0.987650** | 0.950960 | 0.955881 | 0.921450 | 0.938350 | 0 |
 
-#### Best epoch
-_pending._
+Epoch 16 is marked because it is where H1's 0.983 threshold was first crossed. Epoch 30 is
+marked because it is the selected best.
+
+#### Best epoch: 30 of 30
+
+Canonical values, from the deterministic re-evaluation
+(`outputs/metrics/converged_baseline_cnn_evaluation.json`, `cudnn_deterministic: true`):
 
 | Metric | Value |
 |---|---|
-| ROC-AUC | _pending_ |
-| Accuracy | _pending_ |
-| Precision | _pending_ |
-| Recall | _pending_ |
-| F1 | _pending_ |
-| val_loss | _pending_ |
-| Predicted positive rate | _pending_ |
+| ROC-AUC | **0.9876535381681399** |
+| Accuracy | 0.950982842858766 |
+| Precision | 0.9557249243658367 |
+| Recall | 0.921674241149077 |
+| F1 | 0.9383907914655394 |
+| val_loss | 0.13695210034556585 |
+| Predicted positive rate | 0.39059197818429725 |
 
 #### Confusion matrix (44,005 validation patches, threshold 0.5)
-_pending._
+| | predicted 0 | predicted 1 |
+|---|---|---|
+| **actual 0** | 25,421 | 761 |
+| **actual 1** | 1,396 | 16,427 |
+
+Predicted positive rate 39.06% against a true rate of 40.50%.
+
+**Note on the two confusion matrices for epoch 30.** The history CSV records the
+training-time validation pass under `cudnn.benchmark=True` as
+tn=25,424 fp=758 fn=1,400 tp=16,423 with ROC-AUC 0.98765, while the deterministic
+re-evaluation above gives tn=25,421 fp=761 fn=1,396 tp=16,427 with ROC-AUC
+0.9876535381681399. The two differ by 3-4 of 44,005 samples and by 3.9e-6 in ROC-AUC.
+This is the **same autotuner effect measured in Experiment 1** (3e-6, 4 samples), not a
+defect. The deterministic values are canonical for reporting; the history CSV values are
+what training saw when it selected the checkpoint.
 
 #### Checkpoint
-- File, byte size, SHA-256: _pending_
-- `weights_only=True` + `strict=True` load result: _pending_
+- **File:** `outputs/checkpoints/converged_baseline_cnn_best.pt` (1,145,504 bytes,
+  git-ignored)
+- **SHA-256:** `bd683b125f43e17108e1460e859a7fa6845486267f6fede19f2a4b732cebfd6e`
+- Loads with `weights_only=True` and `strict=True`: **0 missing, 0 unexpected keys**,
+  93,601 trainable parameters, all weights finite.
+- `torch_version` stored as the plain string `'2.11.0+cu128'`.
+- Scheduler state present: `T_max=30`, `eta_min=1e-05`, `last_epoch=29`. The 29 is correct
+  and not an off-by-one: the checkpoint is written before that epoch's `scheduler.step()`.
+- `early_stopping_state`: `{patience: 7, best: 0.9876496240308834, best_epoch: 30,
+  num_bad_epochs: 0}`.
+- Recorded `determinism`: `{cudnn_benchmark: true, cudnn_deterministic: false}` — training,
+  as intended.
+
+#### Reproducibility (measured)
+- Two independent evaluation processes produced a **byte-identical** evaluation JSON,
+  SHA-256 `33B93790F33465E8E534411B4F7A8E3B1FD5728F2054281A1EEB521115548D15`.
+- The committed baseline was not disturbed: `baseline_cnn_best.pt` still hashes to
+  `8123effd9142afe10110742799a4ea9c4050168e34913c03ed244bc18e44d64b`, and no
+  `baseline_cnn_*` metrics file was modified.
+- Training remains non-deterministic across processes by design (`benchmark=True`), so a
+  re-run will not be bitwise identical. Reported metrics come from the fixed checkpoint
+  under deterministic cuDNN and are reproducible.
+
+#### Comparison against Experiment 1
+Both columns are deterministic re-evaluations of a saved checkpoint on the same 44,005
+validation patches at threshold 0.5.
+
+| Metric | Experiment 1 (epoch 9/10) | Experiment 2 (epoch 30/30) | Change |
+|---|---|---|---|
+| ROC-AUC | 0.97927192701084 | **0.9876535381681399** | **+0.0083816111572999** (+0.86%) |
+| val_loss | 0.192590 | 0.136952 | −0.055638 |
+| Accuracy | 0.923895 | 0.950983 | +2.71 pp |
+| Precision | 0.968839 | 0.955725 | −1.31 pp |
+| Recall | 0.839084 | 0.921674 | **+8.26 pp** |
+| F1 | 0.899305 | 0.938391 | +3.91 pp |
+| False negatives | 2,868 | **1,396** | −51.3% |
+| False positives | 481 | 761 | +58.2% |
+| Predicted positive rate | 35.08% | 39.06% | true rate 40.50% |
+
+ROC-AUC's distance from 1.0 fell from 0.02072807298916 to 0.0123464618318601 — **about
+40.4% of the remaining gap closed** by the combined training-protocol change alone.
 
 #### Verdict on the recorded hypotheses
-- **H1** (validation ROC-AUC >= 0.983): _pending_
-- **H2** (std of `val_loss` over the final five epochs < 0.010, vs 0.023 in Experiment 1):
-  _pending_
+
+**H1 — validation ROC-AUC >= 0.983: PASS (MEASURED).**
+Reached 0.983954 at **epoch 16** and finished at 0.987650. The threshold was cleared with
+14 epochs of budget still remaining.
+
+**H2 — population std of `val_loss` over the final five epochs < 0.010: PASS (MEASURED).**
+Final five values (epochs 26-30): 0.140227, 0.138172, 0.137688, 0.137202, 0.136955.
+Population std **0.001166** (sample std 0.001304), against **0.022857** for Experiment 1's
+last five epochs — a **19.6x reduction in volatility**.
+
+Both hypotheses were recorded before the run and both passed.
 
 #### Conclusions
-_pending — not to be written before the run that produces them._
+
+MEASURED FACTS:
+1. The same 93,601-parameter architecture, on the same split with the same preprocessing,
+   reached validation ROC-AUC **0.9876535381681399** when given 30 epochs with cosine
+   annealing, versus 0.97927192701084 at 10 epochs with a constant rate.
+2. Validation-loss volatility over the final five epochs fell from 0.022857 to 0.001166.
+3. False negatives fell from 2,868 to 1,396 while false positives rose from 481 to 761, at
+   the same untuned 0.5 threshold.
+4. **Early stopping did not fire.** `stopped_early` is false, the worst streak was 2 bad
+   epochs against patience 7, and the run used its full 30-epoch budget.
+5. **The best epoch was epoch 30 — the last one.** ROC-AUC was still rising over the final
+   four epochs: 0.987450, 0.987479, 0.987560, 0.987650.
+6. Epoch 30 trained at 1.2711661792704668e-05, about **1.27% of the 1e-3 peak**.
+
+INTERPRETATION:
+7. **0.97927192701084 was not an established architecture-capacity ceiling.** The
+   architecture and every data-related factor were held fixed while the combined training
+   protocol changed, and the score moved to 0.9876535381681399. The earlier score therefore
+   depended on the original 10-epoch constant-LR protocol rather than on the capacity of
+   the network. The experiment cannot separate the effect of the additional epochs from
+   that of the cosine schedule, and early stopping was configured but did not fire. This
+   retires the confound that would otherwise have contaminated every later architecture
+   comparison.
+8. H2 measures one quantity: the population std of `val_loss` over the final five epochs,
+   which fell from 0.022857 to 0.001166 under the combined protocol. That reduction is
+   consistent with Experiment 1's conclusion 4, which was explicitly labelled a HYPOTHESIS
+   at the time, but it does not confirm it. Three variables moved together, so the
+   reduction cannot be attributed to learning-rate decay specifically, and a smaller
+   `val_loss` std is not itself a measurement of where the decision boundary sits. That
+   hypothesis remains untested.
+9. The run reached 0.9876535381681399 and the best epoch was the final epoch, so **no hard
+   architecture ceiling was established.** The related measurement is item 6: the learning
+   rate was near `eta_min`, so the LR schedule was nearly exhausted. That describes how
+   much of the schedule remained; it does not establish how much additional performance a
+   longer schedule could produce.
+10. Any future claim that a new architecture beats the baseline must be measured against
+    **0.9876535381681399**, not against 0.97927192701084.
 
 #### Limitations
-_pending. The following are known in advance and will apply regardless of outcome: three
-variables moved together, so no single-component causal claim is available; no
-slide/patient metadata exists, so validation remains an upper bound on cross-slide
-generalisation; ImageNet normalisation on a from-scratch model remains an untested
-confound; the threshold stays untuned at 0.5._
+- **Attribution is impossible between the three changed variables.** Epoch budget, learning
+  rate schedule, and early stopping all moved together. The result demonstrates that the
+  *combination* helps. It is **NOT** evidence that cosine annealing specifically caused the
+  gain, and no such claim is made.
+- **Early stopping remains an untested safety mechanism.** It never fired, so patience 7 has
+  not been exercised in anger by any experiment in this project.
+- **No hard ceiling was demonstrated** (see conclusion 9). Best epoch was the final epoch.
+- **`min_delta` is NOT implemented.** `EarlyStopping.__init__` takes `patience` only and
+  `update` tests a strict `value > best`. The proposed `min_delta = 1e-5` formed no part of
+  this experiment. Whether to adopt it can now be decided against this run's measured
+  epoch-to-epoch deltas.
+- **Extending `T_max` beyond 30 would be a NEW experiment**, with its own hypothesis and its
+  own entry in this log. It is not a continuation of Experiment 2, and Experiment 2's
+  numbers must not be quoted as though they came from a longer schedule.
+- **No slide/patient metadata exists**, so the random patch split **may produce an
+  optimistic validation estimate** and does not measure independent cross-slide
+  generalisation. No cross-slide claim is made.
+- **ImageNet normalisation on a from-scratch model remains an untested confound**; the
+  dataset's own channel means are approximately 0.70 / 0.55 / 0.70.
+- **The threshold was not tuned.** Accuracy, precision, recall, and F1 describe the single
+  arbitrary 0.5 operating point. The improved recall is a by-product of better ranking, not
+  of any threshold decision.
+- Validation performance is not Kaggle test performance. The test set was never touched.
+
+#### Measured surprise: runtime
+
+MEASURED FACTS:
+- The run took **57.08 min** against a predicted ~41 min.
+- Per-epoch train time was **not** a smooth ramp. Epochs 1-5 took 64.96, 59.80, 58.54,
+  58.33, 58.29 s. Epoch 18 spiked to 145.87 s, then **epoch 19 returned to 60.22 s**.
+  From epoch 23 onward it stayed high: 141.52, 137.74, 136.42, 138.39, 140.51, 148.79,
+  151.60, 145.09 s.
+- Validation time followed the same shape, rising from ~20 s to ~38-45 s.
+- **Peak VRAM stayed flat at 744 MiB** for every epoch.
+
+UNVERIFIED HYPOTHESIS (requires measurement before it may be stated as fact):
+- Something outside the training graph changed the achievable throughput mid-run. Flat VRAM
+  and an unchanged model make a GPU-memory explanation unlikely, and the epoch-18-then-19
+  recovery is inconsistent with a monotonic cause. Candidate explanations include host-side
+  data-loading contention and thermal behaviour, but **neither was measured and neither may
+  be reported as the cause.** Diagnosing it needs instrumentation (per-phase timing, GPU
+  clocks and temperature, host CPU and disk load) that this run did not collect.
+- Relevance: the ~82.9 s/epoch figure used to budget experiments is no longer safe to
+  extrapolate from. This matters for sizing the transfer-learning phase, where per-epoch
+  cost will be substantially higher.
+
+#### Artifacts
+| Path | Notes |
+|---|---|
+| `outputs/checkpoints/converged_baseline_cnn_best.pt` | git-ignored by policy; SHA-256 `bd683b12…2cebfd6e` |
+| `outputs/metrics/converged_baseline_cnn_history.csv` | 30 rows x 16 columns |
+| `outputs/metrics/converged_baseline_cnn_summary.json` | best metric, epochs run vs allowed, `stopped_early`, early-stopping state, full config, full history |
+| `outputs/metrics/converged_baseline_cnn_evaluation.json` | canonical deterministic metrics; SHA-256 `33B93790…548D15` |
 
 ### Commands
 ```powershell

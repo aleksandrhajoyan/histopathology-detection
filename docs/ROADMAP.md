@@ -93,12 +93,16 @@ numbering.
 - **Status:** implemented and verified; **uncommitted**.
 - **Deliverables:**
   - `build_scheduler` in `scripts/train_baseline.py` — cosine annealing or none; an
-    unrecognised name raises rather than silently training at a constant rate.
+    unrecognised name, or a `step_per` other than `epoch`, raises rather than silently
+    training at a cadence nobody asked for.
   - `EarlyStopping` in `src/trainer.py` — patience-based, strict `value > best`, NaN
     counts as a bad epoch.
   - `scheduler_state_dict` in the checkpoint payload, always present, `None` when absent.
   - Per-epoch `learning_rate` and `epochs_without_improvement` in the history CSV.
-  - `--force` guard against overwriting an existing experiment's checkpoint.
+  - An artifact guard covering the tag's whole set — checkpoint, history CSV, summary
+    JSON, and evaluation JSON. It refuses before any data or model is touched, and only
+    `--force` deletes. Guarding the checkpoint alone left the *committed* metrics
+    unprotected on a fresh clone, where the checkpoint is absent by policy.
   - `scripts/verify_converged_training.py` — smoke test, exit 0.
 - **Verification:** cosine matches the closed form over all 30 steps (max deviation
   1.084e-19); early stopping fires exactly at patience and not before; 3-epoch end-to-end
@@ -106,41 +110,85 @@ numbering.
   training subprocess stderr empty, confirming `optimizer.step()` precedes
   `scheduler.step()`; committed baseline verified unchanged by hash and by exact metric
   match.
+- **Amended after Experiment 2.** A review pass added the whole-artifact-set guard and the
+  `step_per` validation, and extended the smoke test to cover scheduler dispatch and guard
+  refusal. Those additions were checked on CPU without training; **the smoke test has not
+  been rerun end to end since**, so the edited training path currently has no end-to-end
+  evidence. Rerunning it is the next gate.
 
 ---
 
-## Phase 3 — Converged Baseline training — READY
+## Phase 3 — Converged Baseline training — COMPLETED
 
 - **Objective:** Determine whether the baseline's 0.979271927 was set by the capacity of
   the 93,601-parameter network or merely by a 10-epoch budget at a constant learning rate.
-  Its training loss was still falling when the budget ran out, so the number has never
-  been shown to be a ceiling. Until this is settled, any later claim that a new
-  architecture "beats the baseline" is confounded with training length.
-- **Status:** **READY TO RUN. NOT EXECUTED. No results exist.** Launch requires explicit
-  user approval.
+  Its training loss was still falling when the budget ran out, so the number had never
+  been shown to be a ceiling. Until this was settled, any later claim that a new
+  architecture "beats the baseline" would have been confounded with training length.
+- **Status:** **COMPLETE.** Executed 20-21 August 2026, 30 of 30 epochs, exit 0.
 - **Tag:** `converged_baseline_cnn`.
-- **What moves vs Experiment 1:** epochs 10 -> 30; constant 1e-3 -> cosine annealing
+- **What moved vs Experiment 1:** epochs 10 -> 30; constant 1e-3 -> cosine annealing
   1e-3 -> 1e-5 with `T_max=30`; no early stopping -> patience 7 on validation ROC-AUC.
-  Everything else is held fixed.
-- **Deliverables:** `converged_baseline_cnn_{best.pt, history.csv, summary.json,
-  evaluation.json}`; a decision on whether capacity is the binding constraint; a fixed
-  convergence protocol reused by every later experiment.
-- **Estimated cost:** ~41 minutes (30 x 82.9 s measured per-epoch), possibly less if early
-  stopping fires. ~760 MiB peak VRAM.
-- **Hypotheses recorded in advance:** H1 — validation ROC-AUC >= 0.983. H2 — std of
-  `val_loss` over the final five epochs < 0.010, versus a measured 0.023 in Experiment 1.
+  Everything else was held fixed.
+- **Measured result: validation ROC-AUC 0.9876535381681399** at epoch 30, canonical from
+  the deterministic re-evaluation. Against the committed baseline's 0.97927192701084 that
+  is **+0.0083816111572999 absolute, +0.86% relative**, closing roughly 40.4% of the
+  remaining gap to 1.0. Validation loss 0.136952, accuracy 0.950983, precision 0.955725,
+  recall 0.921674, F1 0.938391. Confusion matrix 25,421 / 761 / 1,396 / 16,427 at
+  threshold 0.5.
+- **Hypotheses, both recorded before the run:**
+  - **H1 — validation ROC-AUC >= 0.983: PASS.** Crossed at epoch 16 (0.983954), finished
+    at 0.987650.
+  - **H2 — population std of `val_loss` over the final five epochs < 0.010: PASS.**
+    Measured 0.001166, against 0.022857 for Experiment 1 — a 19.6x reduction.
+- **Actual cost:** 57.08 min (3,424.87 s), not the predicted ~41 min. Peak VRAM 744 MiB,
+  flat across all epochs, which did match the prediction. The runtime overrun is recorded
+  with its measurements in `docs/EXPERIMENT_LOG.md`; **its cause is UNVERIFIED** and must
+  not be reported as thermal or host-side without instrumentation.
+- **Delivered:** `converged_baseline_cnn_{best.pt, history.csv, summary.json,
+  evaluation.json}`, and a fixed convergence protocol that later experiments reuse.
+- **Conclusion:** 0.97927192701084 was **not** an established architecture-capacity ceiling
+  for `BaselineCNN`. Architecture and data-related factors were held fixed while the
+  combined training protocol changed, so the earlier figure depended on the original
+  10-epoch constant-LR protocol. The effects of the additional epochs and of the cosine
+  schedule cannot be separated, and early stopping was configured but did not fire. **The
+  reference for every later comparison is now 0.9876535381681399.**
 
-### TODO after Phase 3
+### Limitations of Phase 3 (must be carried forward)
 
-- **Evaluate whether EarlyStopping should use `min_delta = 1e-5` after Experiment 2.**
-  Currently improvement is a strict `value > best` with no tolerance, so a jitter-sized
-  gain — measured cuDNN autotuner noise is about 3e-6 ROC-AUC — resets the patience
-  counter. Decide against Experiment 2's measured epoch-to-epoch ROC-AUC deltas, and
-  decide at the same time whether the checkpoint criterion moves with it, since the two
-  tests are currently the same expression by design. See `docs/ARCHITECTURE.md` section 12.
-- Record measured per-epoch cost at 30 epochs, replacing the extrapolated ~41 minute
-  estimate.
-- Confirm whether early stopping fired, and report `epochs_run` vs `epochs_allowed`.
+- **Attribution between the three changed variables is impossible.** Epoch budget, cosine
+  annealing, and early stopping moved together. The result shows the *combination* helps.
+  It is **not** evidence that cosine annealing specifically caused the gain, and that
+  claim must never be made from this experiment.
+- **No hard ceiling was demonstrated.** The run reached 0.9876535381681399 and the best
+  epoch was epoch 30 — the *final* epoch — with ROC-AUC still rising (0.987450, 0.987479,
+  0.987560, 0.987650), so no architecture ceiling was established. The learning rate had
+  annealed to about 1.27% of peak, near `eta_min`, so the LR schedule was nearly exhausted;
+  that does not establish how much additional performance a longer schedule could produce.
+- **Early stopping never fired** (`stopped_early: false`, worst streak 2 against patience
+  7), so patience 7 remains an untested safety mechanism.
+- `min_delta` is still **NOT implemented**; improvement is a strict `value > best`.
+- Because patient/slide/WSI metadata is unavailable, the random patch split may produce an
+  optimistic validation estimate and does not measure independent cross-slide
+  generalisation. ImageNet normalisation remains an untested confound, and the 0.5
+  threshold remains untuned.
+
+### Follow-on candidates arising from Phase 3 — FUTURE, and separate from it
+
+Neither is part of Phase 3, and neither may be described using Phase 3's numbers.
+
+- **Longer schedule (`T_max` > 30) — a NEW experiment, not a continuation.** Motivated by
+  the measured fact that the best epoch was the final epoch. It needs its own hypothesis,
+  its own tag, and its own log entry, and its results must never be merged into
+  Experiment 2's. Measured context for weighing its cost: Experiment 2's final four epochs
+  gained a combined 2.0e-4 ROC-AUC. That is a measurement of this run, not a prediction of
+  what a longer schedule would return.
+- **`min_delta = 1e-5` decision.** Now answerable from evidence: Experiment 2's history
+  supplies the epoch-to-epoch ROC-AUC deltas that were missing. Late-run deltas were
+  approximately 2.9e-5 to 9.0e-5, above the proposed 1e-5, so this run would not have
+  stopped early under it. Deciding also means deciding whether the checkpoint criterion
+  moves with it, since the two tests are currently the same expression by design. See
+  `docs/ARCHITECTURE.md` section 12.
 
 ---
 
@@ -157,7 +205,7 @@ numbering.
   from-scratch story) or after (ImageNet statistics are the natural choice for pretrained
   backbones, so the two phases may want different answers).
 - **Deliverables:** one checkpoint, metrics, and a comparison against the converged
-  baseline under an otherwise identical protocol.
+  baseline (**ROC-AUC 0.9876535381681399**) under an otherwise identical protocol.
 
 ## Phase 5 — Transfer learning: ResNet18 — FUTURE
 
@@ -168,7 +216,8 @@ numbering.
   dataset statistics); freeze-then-finetune vs full finetuning.
 - **Constraint:** 7.96 GiB VRAM and 16 GB RAM. Batch size may need reducing.
 - **Deliverables:** checkpoint, metrics, and a comparison table against the converged
-  baseline under the same convergence protocol.
+  baseline (**ROC-AUC 0.9876535381681399**) under the same convergence protocol. That
+  figure, not 0.97927192701084, is the number to beat.
 
 ## Phase 6 — ResNet34 comparison — FUTURE
 
@@ -221,10 +270,11 @@ numbering.
 ## Phase 12 — README finalisation — FUTURE
 
 - **Objective:** Bring the public README to submission quality.
-- **Status:** PARTIAL — a factual README exists and is committed; it must be updated as
-  each experiment produces results.
-- **Known staleness:** the Status section still lists the converged baseline as not
-  implemented; the code now exists but has produced no result.
+- **Status:** PARTIAL — a factual README exists; it must be updated as each experiment
+  produces results.
+- **Current state:** the README already carries Experiment 2 — the converged baseline
+  result, the comparison table, the cost figures, and the caveats. Those edits are
+  uncommitted. What remains is whatever later experiments add.
 
 ## Phase 13 — Presentation — FUTURE
 

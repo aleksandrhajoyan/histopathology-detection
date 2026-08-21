@@ -82,11 +82,13 @@ label-file hashes recorded in `data/dataset_manifest.json`.
 **Validation split and its limitation**
 - Deterministic stratified split, seed 42: **176,020 train / 44,005 validation**, with
   provenance in `data/split_metadata.json`.
-- **No patient, slide, or WSI metadata exists in this dataset.** Patches cut from the same
-  whole-slide image can therefore land on both sides of the split.
-- Consequence, to state explicitly and not bury: **validation ROC-AUC is an upper bound**
-  on cross-slide generalisation. No cross-slide claim is made anywhere in this project,
-  and no patient grouping was fabricated to pretend otherwise.
+- **No patient, slide, or WSI metadata exists in this dataset.** Whether patches cut from
+  the same whole-slide image land on both sides of the split therefore cannot be checked
+  either way.
+- Consequence, to state explicitly and not bury: because that metadata is unavailable, the
+  **random patch split may produce an optimistic validation estimate** and does not measure
+  independent cross-slide generalisation. No cross-slide claim is made anywhere in this
+  project, and no patient grouping was fabricated to pretend otherwise.
 
 ---
 
@@ -219,43 +221,49 @@ deterministic).
 1. ROC-AUC 0.9793 from 93,601 parameters trained from scratch is a strong reference.
 2. **The run did not converge.** Training loss was still falling at epoch 10
    (0.3691 -> 0.1981), and validation loss reached its minimum at epoch 10 (0.1854), below
-   epoch 9's 0.1926. Ten epochs was a **budget, not a convergence point**.
+   epoch 9's 0.1926. Ten epochs was a **budget, not a convergence point**. Slide 6 turns
+   this from a reading of the curves into a measured fact.
 3. ROC-AUC peaked at epoch 9 while validation loss kept improving — ranking quality and
    calibrated loss disagreed.
-4. **The operating point was unstable.** Epoch 2 gave precision 0.617 at recall 0.950;
-   epoch 6 gave precision 0.961 at recall 0.778. The ranking was learning; where the
-   boundary sat was not settling. Standard deviation of validation loss over the last five
-   epochs was **0.023**, large next to the 0.007 total improvement across those same
-   epochs.
+4. **The operating-point metrics were unstable.** At the fixed, untuned 0.5 threshold the
+   threshold-dependent metrics varied substantially between epochs: epoch 2 gave precision
+   0.617 at recall 0.950; epoch 6 gave precision 0.961 at recall 0.778, while ROC-AUC
+   generally improved. Say it as unstable operating-point metrics, not as a directly
+   measured movement of a learned decision boundary. Standard deviation of validation loss
+   over the last five epochs was **0.023**, large next to the 0.007 total improvement
+   across those same epochs. **HYPOTHESIS, untested:** the constant 1e-3 rate held to the
+   final epoch may explain it.
 5. At threshold 0.5 the model is **conservative**: 35.08% predicted positive against a
    true rate of 40.50%, trading recall (0.839) for precision (0.969). In a screening
-   setting that is the wrong direction, which motivates the threshold work.
+   setting that is the wrong direction, which motivates the threshold work. The converged
+   run improved this without touching the threshold: 39.06% predicted positive, recall up
+   to 0.922.
 
 **Reproducibility footnote, if asked.** Training runs with `cudnn.benchmark=True` for
 speed; evaluation pins deterministic cuDNN. Measured difference between the two regimes:
 **3e-6 in ROC-AUC and 4 of 44,005 samples**, because 12 patches sit within 0.001 of the
-threshold and none within 0.0001. Reported metrics are the deterministic ones, verified
-byte-identical across three separate processes.
+threshold and none within 0.0001. Reported metrics are the deterministic ones. For this
+baseline they were verified byte-identical across **three** separate processes; the
+converged baseline's own evaluation was verified across **two**. The two runs were checked
+a different number of times, so quote whichever figure matches the model under discussion.
 
 ---
 
-## Slide 6 — Converged Baseline (status only)
+## Slide 6 — Converged Baseline
 
-**Status: READY TO RUN, NOT YET EXECUTED. No results exist. Do not present a number here
-until the run has happened.**
+**Status: COMPLETE. Measured results below. This is the scientific centre of the talk —
+give it the most time.**
 
 **The question.** Was 0.9793 the **capacity** of a 93,601-parameter network, or just the
 edge of a 10-epoch budget at a constant learning rate? Training loss was still falling
-when the budget ran out, so the ceiling was never demonstrated. Until this is settled, any
-later claim that a bigger architecture "beats the baseline" is **confounded with training
-length** — and that is the real reason this experiment exists.
+when the budget ran out, so the ceiling had never been demonstrated. Until that was
+settled, any later claim that a bigger architecture "beats the baseline" would be
+**confounded with training length**.
 
-**Hypotheses, recorded before the run**
-- **H1:** validation ROC-AUC reaches >= 0.983.
-- **H2:** standard deviation of validation loss over the final five epochs falls below
-  0.010, versus a measured 0.023 in the baseline.
-
-**What changes** (exactly three things)
+**Same network, different schedule.** The identical 93,601-parameter CNN, the same
+176,020 / 44,005 split, the same ImageNet normalisation, the same D4 augmentation, the
+same AdamW at weight decay 1e-4, batch size 64, seed 42, `BCEWithLogitsLoss`, no class
+weights, no pretrained weights, threshold 0.5. Only the training schedule changed:
 
 | Variable | Baseline | Converged baseline |
 |---|---|---|
@@ -263,24 +271,50 @@ length** — and that is the real reason this experiment exists.
 | LR schedule | constant 1e-3 | cosine annealing 1e-3 -> 1e-5, `T_max=30` |
 | Early stopping | none | patience 7 on validation ROC-AUC |
 
-**What stays fixed:** architecture and parameter count (93,601), native 96x96 input,
-`ToTensor` /255, ImageNet normalisation, D4 augmentation, AdamW, weight decay 1e-4, peak
-LR 1e-3, batch size 64, seed 42, `BCEWithLogitsLoss`, no class weights, no pretrained
-weights, the same 176,020 / 44,005 split, selection on validation ROC-AUC, threshold 0.5.
+**The result**
 
-**Fairness statement — say this, do not skip it.** Three variables move together, so a
-positive result shows the **combination** helps. It will not be claimed that cosine
-annealing specifically caused any gain. That trade was accepted deliberately: the question
-being asked is whether the ceiling was real, not which knob owns the credit.
+| Metric | Baseline (ep 9/10) | **Converged (ep 30/30)** |
+|---|---|---|
+| ROC-AUC | 0.9793 | **0.9877** |
+| Accuracy | 0.9239 | 0.9510 |
+| Precision | 0.9688 | 0.9557 |
+| Recall | 0.8391 | 0.9217 |
+| F1 | 0.8993 | 0.9384 |
+| False negatives | 2,868 | **1,396** |
+| False positives | 481 | 761 |
 
-**Expected cost:** approximately 41 minutes (30 x 82.9 s measured per-epoch), less if early
-stopping fires; roughly 760 MiB peak VRAM.
+**0.979272 -> 0.987654: +0.00838 absolute, +0.86% relative**, closing about 40% of the
+remaining gap to a perfect score. False negatives roughly halved.
 
-**Why both outcomes are useful:** if H1 fails while H2 holds, that is positive evidence of
-a genuine **capacity limit** — which is exactly the "identify limitations" beat the
-narrative needs before introducing a larger architecture.
+**Both pre-registered hypotheses passed.**
+- **H1 — ROC-AUC >= 0.983: PASS.** Crossed at epoch 16, finished at 0.98765.
+- **H2 — std of validation loss over the final five epochs < 0.010: PASS.** Measured
+  0.00117 against the baseline's 0.02286, a **19.6x reduction in the variability of that
+  one quantity** under the combined protocol. Say what it measures and stop there: it does
+  not say which of the three changes reduced the variability, and it is not a measurement
+  of where the decision boundary sits.
 
-**Results:** _pending._
+**The headline sentence to say out loud:** *0.9793 was not an architecture ceiling; it was
+the result of the original 10-epoch constant-LR protocol.*
+
+**And immediately after it, the honest qualifier — do not skip this.** Three variables
+moved together: epoch budget, cosine annealing, and early stopping. This is a
+**combination effect**. It is **NOT** evidence that cosine annealing alone caused the
+gain, and that claim will not be made.
+
+Two further caveats, stated rather than buried:
+- The run reached **0.987654** and the best epoch was epoch **30 — the last one**, with
+  ROC-AUC still rising, so no architecture ceiling was established. The rate had annealed
+  to about 1.3% of peak, near `eta_min`, so the LR schedule was nearly exhausted — which
+  does not establish how much a longer schedule could add. That would be a separate
+  experiment.
+- **Early stopping never fired** (worst streak 2 epochs against patience 7), so it remains
+  an untested safety net rather than something this run validated.
+
+**Cost:** 57.08 minutes, 744 MiB peak VRAM, against a ~41 minute prediction. Per-epoch
+time drifted from about 58 s to about 150 s while VRAM stayed flat. **Cause not measured
+— do not speculate on stage.** If asked, say it needs instrumentation and matters for
+budgeting the transfer-learning phase.
 
 ---
 
@@ -292,10 +326,15 @@ narrative needs before introducing a larger architecture.
 
 | Model | Parameters | Pretrained | ROC-AUC | Notes |
 |---|---|---|---|---|
-| Baseline CNN | 93,601 | no | _pending_ | reference |
+| Baseline CNN, 10 epochs | 93,601 | no | 0.979272 | superseded as a reference |
+| **Converged baseline CNN** | 93,601 | no | **0.987654** | **the number to beat** |
 | ResNet18 | _pending_ | ImageNet | _pending_ | |
 | ResNet34 | _pending_ | ImageNet | _pending_ | only if ResNet18 justifies it |
 | EfficientNet-B0 | _pending_ | ImageNet | _pending_ | optional |
+
+**Say this explicitly:** the bar is 0.987654, not 0.979272. Comparing a pretrained network
+against the under-trained 10-epoch run would manufacture an improvement out of training
+length, which is exactly the confound Experiment 2 was run to remove.
 
 **The question:** do ImageNet features transfer to 96x96 histopathology patches at all?
 Natural images and stained tissue are very different domains, so this is **not assumed** to
@@ -319,9 +358,9 @@ does, that is itself a change to declare rather than hide.
 Planned analyses, in the order they will be presented:
 
 - **False positives:** what do they look like, and do they share pixel statistics?
-- **False negatives:** the clinically expensive error. The baseline made **2,868** of them
-  against 481 false positives at threshold 0.5, so this is where the analysis has to
-  start.
+- **False negatives:** the clinically expensive error. The converged model makes **1,396**
+  of them against 761 false positives at threshold 0.5 — down from the baseline's 2,868 —
+  so this is where the analysis has to start, on the converged checkpoint.
 - **Shortcut test (HYPOTHESIS, untested):** do errors concentrate in the low-texture
   negative population found in EDA? That would be evidence for a "blank background ->
   negative" shortcut rather than learned tumour morphology.
@@ -338,40 +377,117 @@ Planned analyses, in the order they will be presented:
 
 ---
 
-## Slide 9 — Conclusions (placeholder)
+## Slide 9 — Conclusions (partial)
 
-**Status: to be written only once the experiments above have produced measured results.**
+**Status: two of the six lines below are now measured. The rest wait on later
+experiments.**
 
-Structure to fill in:
-- What was built, and what it scored.
-- Whether the baseline's ceiling was budget or capacity (from the converged run).
-- Whether ImageNet transfer helped on this domain, and at what compute cost.
-- What the model gets wrong, and whether it relies on a shortcut.
-- The chosen operating point and why.
-- **Limitations, stated plainly:** no patient/slide metadata exists, so validation is an
-  upper bound on cross-slide generalisation; the Kaggle test set was never used for model
-  selection or threshold tuning; ImageNet normalisation on a from-scratch model remains an
-  untested confound unless the normalisation experiment is run.
+Established by measurement:
+- **A 93,601-parameter CNN trained from scratch reaches validation ROC-AUC 0.987654** on
+  96x96 histopathology patches, at 744 MiB of VRAM and under an hour of training.
+- **The first result was not an architecture ceiling.** Holding the architecture and the
+  data-related factors fixed and changing only the training protocol — epoch budget, cosine
+  schedule, and early stopping together — moved the score from 0.979272 to 0.987654, and
+  final-five validation-loss variability fell 19.6x. Both pre-registered hypotheses passed.
+  No single one of those three changes can be credited, and early stopping did not fire.
+
+Still to fill in:
+- Whether ImageNet transfer helps on this domain, and at what compute cost.
+- What the model gets wrong, and whether it relies on the blank-background shortcut.
+- The chosen operating point and its clinical rationale.
 - What would be done next with more compute.
 
+**Limitations, stated plainly and not as an afterthought:**
+- No patient/slide metadata exists, so the random patch split **may produce an optimistic
+  validation estimate** and does not measure independent cross-slide generalisation.
+- The Kaggle test set was never used for model selection or threshold tuning. Every number
+  in this talk is validation performance.
+- Three variables moved together in the converged run, so no single-component causal claim
+  is available.
+- The best epoch was the final epoch, so no hard performance ceiling has been demonstrated
+  for this architecture.
+- ImageNet normalisation on a from-scratch model remains an untested confound.
+- The 0.5 threshold is untuned.
+
 ---
+
+## Speaker notes — the five things to get right about Experiment 2
+
+These are the points most likely to be probed. Each answer is bounded by what was actually
+measured.
+
+1. **Why can you say 0.9793 was not a capacity ceiling?**
+   Because capacity was the one thing held constant. Identical architecture, identical
+   93,601 parameters, identical split, preprocessing, augmentation, optimiser, weight
+   decay, batch size, and seed. Only the training protocol changed, and the score moved by
+   +0.00838. A number that moves when you do not touch the model was not measuring the
+   model alone: it depended on the original 10-epoch constant-LR protocol. Which part of
+   the new protocol earned the gain is not identified.
+
+2. **Why can you not claim cosine annealing caused the improvement?**
+   Because three variables moved together: 10 -> 30 epochs, constant -> cosine, and no
+   early stopping -> patience 7. The design can attribute the gain to the *combination*
+   and nothing finer. Isolating cosine would need a fourth run — 30 epochs at a constant
+   rate — which was not performed. Saying "cosine annealing gave us +0.86%" would be an
+   unsupported causal claim, so it is not said. If pressed on why the experiment was
+   designed that way: the question was whether the ceiling was real, not which knob owned
+   the credit, and one run answered that at a third of the cost.
+
+3. **Why is early stopping still described as untested?**
+   It never fired. `stopped_early` is false, and the worst run of non-improving epochs was
+   2 against a patience of 7. The mechanism was armed and correct in the smoke tests, but
+   no real run has ever exercised its stopping path. Claiming it "worked" would confuse
+   "was present" with "was tested".
+
+4. **Why does epoch 30 being the best epoch matter?**
+   Because the run ended while still improving — ROC-AUC over the last four epochs went
+   0.987450, 0.987479, 0.987560, 0.987650. The run reached 0.987654 and the best epoch was
+   the final one, so no architecture ceiling was established. The measured qualifiers are
+   that the learning rate had annealed to about 1.3% of peak, near `eta_min`, so the LR
+   schedule was nearly exhausted, and that the final four epochs gained 2.0e-4 in total.
+   Both describe this run; neither establishes what a longer schedule would return.
+   Extending the schedule would be a new experiment, not a continuation.
+
+5. **Why must the next comparison use 0.98765 and not 0.97927?**
+   Because comparing a pretrained ResNet against a deliberately under-trained 10-epoch CNN
+   would credit the architecture with a gain that the change of training protocol already
+   explains. That is precisely the confound Experiment 2 was run to remove, and
+   re-introducing it in the next slide would waste the experiment.
 
 ## Q&A preparation (2 minutes)
 
 Likely questions and the measured answers:
+
+- **"Isn't 0.86% a small improvement for triple the training time?"** In absolute terms
+  yes; in error terms it removed about 40% of the remaining distance to a perfect score,
+  and it halved false negatives from 2,868 to 1,396. The point of the run was not the
+  headline number, though — it was removing a confound that would have contaminated every
+  later architecture comparison.
+- **"Did the model overfit with 3x the epochs?"** No sign of it in the measurements.
+  Validation loss fell monotonically over the final stretch (0.1402, 0.1382, 0.1377,
+  0.1372, 0.1370) and ROC-AUC rose alongside it. Training loss ended at 0.1498 against a
+  validation loss of 0.1370, so validation was not tracking behind.
+- **"Why did it take 57 minutes when you predicted 41?"** Per-epoch time drifted from
+  about 58 s to about 150 s while peak VRAM stayed flat at 744 MiB. **The cause was not
+  measured**, so no explanation is offered. Diagnosing it needs GPU clock, temperature,
+  and host-load instrumentation the run did not collect. The practical consequence is that
+  the old ~83 s/epoch figure is no longer a safe basis for budgeting.
 
 - **"Why ROC-AUC and not accuracy?"** Threshold-free, and the classes are imbalanced
   59.50/40.50. Accuracy at a fixed 0.5 would reward a conservative model; the baseline is
   conservative (35.08% predicted positive against 40.50% actual).
 - **"Why not just use a ResNet?"** Because "bigger model wins" is not a result. Without a
   converged baseline, any gain is confounded with training length.
-- **"Is your validation trustworthy?"** It is an upper bound. There is no patient or slide
-  identifier in this dataset, so same-slide patches may span the split. No cross-slide
-  claim is made, and no grouping was invented.
+- **"Is your validation trustworthy?"** It may be optimistic. There is no patient or slide
+  identifier in this dataset, so whether same-slide patches span the split cannot be
+  checked, and the split does not measure independent cross-slide generalisation. No
+  cross-slide claim is made, and no grouping was invented.
 - **"Are your numbers reproducible?"** Reported metrics are re-computed from the saved
-  checkpoint under deterministic cuDNN and were verified byte-identical across three
-  processes. Training keeps the cuDNN autotuner on for speed, so a retrain is not bitwise
-  identical; the measured impact is 3e-6 ROC-AUC.
+  checkpoint under deterministic cuDNN and were verified byte-identical across repeated
+  processes: **three** for the baseline's evaluation, **two** for the converged
+  baseline's. Do not imply both were checked the same number of times. Training keeps the
+  cuDNN autotuner on for speed, so a retrain is not bitwise identical; the measured impact
+  is 3e-6 ROC-AUC.
 - **"Why 96x96 and not 224x224?"** No measured reason to upscale, and it costs about 5.4x
   the compute per image. EDA showed signal across the whole native patch.
 - **"Why did you keep ImageNet normalisation when the dataset statistics differ?"** To keep

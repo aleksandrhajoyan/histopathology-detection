@@ -5,7 +5,8 @@ Kaggle [Histopathologic Cancer Detection](https://www.kaggle.com/c/histopatholog
 competition. A patch is labelled positive when tumour tissue is present in its central
 32x32 region.
 
-**Status: baseline complete.** A reference CNN has been trained and evaluated. Stronger
+**Status: converged baseline complete.** A reference CNN has been trained, retrained to
+convergence, and evaluated. Best validation ROC-AUC so far: **0.987654**. Stronger
 architectures, transfer learning, error analysis, and the standalone inference script are
 not implemented yet — see [Status](#status) for the exact list.
 
@@ -27,9 +28,11 @@ and `data/split_metadata.json`. `notebooks/01_eda.ipynb` additionally reports th
 duplicates exist, within or across the train/test directories.
 
 **Known limitation.** The dataset ships only `id` and `label`: there is no patient, slide,
-or coordinate metadata. A whole-slide-grouped split is therefore impossible, and patches
-from one slide may fall on both sides of the split. Validation scores should be read as an
-upper bound on cross-slide generalisation, and this project makes no cross-slide claim.
+or coordinate metadata. A whole-slide-grouped split is therefore impossible, and whether
+patches from one slide fall on both sides of the split cannot be checked either way.
+Because that metadata is unavailable, the random patch split may produce an optimistic
+validation estimate and does not measure independent cross-slide generalisation. This
+project makes no cross-slide claim.
 
 ## Data split
 
@@ -64,34 +67,84 @@ then `AdaptiveAvgPool2d(1) -> Dropout(0.2) -> Linear(128, 1)`. One raw logit per
 sigmoid in the model, since `BCEWithLogitsLoss` fuses it in numerically stably.
 **93,601 trainable parameters.**
 
-Trained with AdamW (lr 1e-3, weight decay 1e-4), batch size 64, 10 epochs, seed 42. No
-scheduler, class weighting, early stopping, or pretrained weights: the point of a
-reference experiment is to have as few moving parts as possible.
+This architecture has been trained twice, under two protocols. Everything about the model,
+the data, the split, the preprocessing, and the optimiser is identical between them; only
+the training schedule differs.
+
+| | `baseline_cnn` | `converged_baseline_cnn` |
+|---|---|---|
+| Epochs | 10 (fixed budget) | 30 (max) |
+| Learning rate | constant 1e-3 | cosine annealing 1e-3 -> 1e-5, `T_max=30` |
+| Early stopping | none | patience 7 on validation ROC-AUC |
+
+Both use AdamW (lr 1e-3, weight decay 1e-4), batch size 64, seed 42, `BCEWithLogitsLoss`,
+no class weighting and no pretrained weights. The first exists to be a reference with as
+few moving parts as possible; the second exists to test whether that reference was limited
+by its training protocol rather than by the network.
 
 ## Results
 
-Best epoch by validation ROC-AUC: **epoch 9 of 10**. ROC-AUC is the model-selection
-metric because it is threshold-free and therefore unaffected by where the decision
-boundary happens to sit.
+All figures below are **validation** performance on the 44,005 held-out patches, produced
+by re-evaluating a saved checkpoint under deterministic cuDNN. **None of it is Kaggle test
+performance** — the test set ships without labels and has never been used here. ROC-AUC is
+the model-selection metric because it is threshold-free and therefore unaffected by where
+the decision boundary happens to sit.
 
-| Metric | Value |
-|---|---|
-| ROC-AUC | 0.979272 |
-| Accuracy | 0.923895 |
-| Precision | 0.968839 |
-| Recall | 0.839084 |
-| F1 | 0.899305 |
-
-Confusion matrix on the 44,005 validation patches at threshold 0.5:
-
-| | predicted 0 | predicted 1 |
+| Metric | Baseline (epoch 9 of 10) | **Converged baseline (epoch 30 of 30)** |
 |---|---|---|
-| **actual 0** | 25,701 | 481 |
-| **actual 1** | 2,868 | 14,955 |
+| ROC-AUC | 0.979272 | **0.987654** |
+| Validation loss | 0.192590 | 0.136952 |
+| Accuracy | 0.923895 | 0.950983 |
+| Precision | 0.968839 | 0.955725 |
+| Recall | 0.839084 | 0.921674 |
+| F1 | 0.899305 | 0.938391 |
 
-The threshold has not been tuned. At 0.5 the model is markedly conservative: it predicts
-positive for 35.1% of patches against a true positive rate of 40.5%, trading recall for
-precision.
+**0.979271927 -> 0.987653538**, an absolute gain of +0.008382 (+0.86% relative), closing
+about 40% of the remaining distance to a perfect score.
+
+Confusion matrices at threshold 0.5:
+
+| Baseline | predicted 0 | predicted 1 | | Converged | predicted 0 | predicted 1 |
+|---|---|---|---|---|---|---|
+| **actual 0** | 25,701 | 481 | | **actual 0** | 25,421 | 761 |
+| **actual 1** | 2,868 | 14,955 | | **actual 1** | 1,396 | 16,427 |
+
+False negatives fell from 2,868 to 1,396 while false positives rose from 481 to 761. The
+threshold has not been tuned in either run, so that shift is a by-product of better
+ranking rather than a chosen operating point. The baseline was markedly conservative at
+0.5, predicting positive for 35.1% of patches against a true rate of 40.5%; the converged
+model predicts 39.1%, much closer to the truth.
+
+### What the converged run does and does not show
+
+Two hypotheses were recorded before it ran, and both passed. **H1**, validation ROC-AUC
+>= 0.983, was crossed at epoch 16 and finished at 0.987650. **H2**, that the standard
+deviation of validation loss over the final five epochs would fall below 0.010, measured
+0.001166 against the baseline's 0.022857 — a 19.6x reduction in the variability of that
+one quantity under the combined protocol. H2 measures late-run validation-loss variability
+and nothing more: it does not identify which of the three protocol changes reduced it, and
+it is not a measurement of where the decision boundary sits.
+
+The scientific conclusion is narrow and worth stating precisely. The architecture and every
+data-related factor were held fixed while the combined training protocol changed, and the
+score moved, so **0.979272 was not an architecture ceiling; it was the result of the
+original 10-epoch constant-LR protocol.** Every later architecture must therefore be
+compared against 0.987654, not 0.979272.
+
+Three caveats, all deliberate:
+
+- **Three variables moved together** — epoch budget, learning-rate schedule, and early
+  stopping. The result shows the combination helps. It is **not** evidence that cosine
+  annealing specifically caused the gain, and no such claim is made here.
+- **No hard ceiling was demonstrated.** The run reached 0.987654 and the best epoch was the
+  *final* epoch, with ROC-AUC still inching upward, so no architecture ceiling was
+  established. The learning rate had annealed to roughly 1.3% of its peak, so the schedule
+  was nearly exhausted — which does not establish how much a longer schedule could add.
+  That would be a new experiment.
+- **Early stopping never fired** (worst streak 2 epochs against patience 7), so it remains
+  an untested safety net.
+
+Full protocol, per-epoch history, and limitations are in `docs/EXPERIMENT_LOG.md`.
 
 **Reproducibility of these figures.** Training runs with `cudnn.benchmark=True`, letting
 cuDNN time several convolution algorithms and keep the fastest. Evaluation does not:
@@ -114,13 +167,24 @@ report should reproduce exactly, and now does. Two consecutive evaluation runs i
 processes produce byte-identical output, and the numbers agree with the per-epoch training
 history.
 
-Training took 13.82 minutes on an RTX 5060 Laptop GPU, peaking at 756 MiB reserved VRAM.
-Per-epoch metrics are in `outputs/metrics/baseline_cnn_history.csv`; the evaluation of the
-saved checkpoint is in `outputs/metrics/baseline_cnn_evaluation.json`.
+The converged run was re-evaluated twice in separate processes and produced a
+byte-identical artifact, so its reported numbers are reproducible in the same sense.
 
-Training loss was still falling at epoch 10 (0.3691 -> 0.1981) and validation loss reached
-its minimum there, so **this run was a fixed budget rather than a converged model.** Its
-score should not be read as the architecture's ceiling.
+### Cost
+
+| | Baseline | Converged baseline |
+|---|---|---|
+| Wall-clock | 13.82 min (10 epochs) | 57.08 min (30 epochs) |
+| Peak reserved VRAM | 756 MiB | 744 MiB |
+
+Both ran on an RTX 5060 Laptop GPU with 7.96 GiB. The converged run was budgeted at ~41
+minutes and took 57.08; per-epoch training time drifted from about 58 s early to about
+150 s late while VRAM stayed flat. **The cause has not been measured**, so no explanation
+is offered here beyond the observation itself.
+
+Per-epoch metrics for each run are in `outputs/metrics/<tag>_history.csv`, and the
+deterministic evaluation of each saved checkpoint is in
+`outputs/metrics/<tag>_evaluation.json`.
 
 ## Repository layout
 
@@ -158,13 +222,21 @@ Windows, Python 3.12, with a CUDA 12.8 PyTorch build:
 .\.venv\Scripts\python.exe scripts\evaluate_baseline.py
 ```
 
+`train_baseline.py` trains whichever experiment `configs/config.yaml` currently describes
+and names its artifacts after `experiment.name`. `evaluate_baseline.py` defaults to
+`--tag baseline_cnn`, so evaluating another run needs the tag:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\evaluate_baseline.py --tag converged_baseline_cnn
+```
+
 Checkpoints are written to `outputs/checkpoints/` and are not committed.
 
 ## Status
 
-Done: EDA, deterministic split, verified data pipeline, baseline CNN, baseline
-evaluation.
+Done: EDA, deterministic split, verified data pipeline, baseline CNN, converged baseline
+CNN (cosine annealing, 30 epochs, early stopping), deterministic evaluation of both.
 
-Not yet implemented: converged/tuned baseline, ResNet and transfer-learning experiments,
-normalisation comparison, threshold analysis, error analysis, standalone `predict.py`
-inference path, Kaggle submission generation.
+Not yet implemented: ResNet and transfer-learning experiments, normalisation comparison,
+threshold analysis, error analysis, Grad-CAM, standalone `predict.py` inference path,
+Kaggle submission generation.

@@ -1,0 +1,30 @@
+{
+  "checkpoint": "outputs\\checkpoints\\converged_baseline_cnn_best.pt",
+  "epoch": 30,
+  "val_loss": 0.13695210034556585,
+  "metrics": {
+    "roc_auc": 0.9876535381681399,
+    "accuracy": 0.950982842858766,
+    "precision": 0.9557249243658367,
+    "recall": 0.921674241149077,
+    "f1": 0.9383907914655394,
+    "tn": 25421,
+    "fp": 761,
+    "fn": 1396,
+    "tp": 16427,
+    "n_samples": 44005,
+    "threshold": 0.5
+  },
+  "confusion_matrix": [
+    [
+      25421,
+      761
+    ],
+    [
+      1396,
+      16427
+    ]
+  ],
+  "predicted_positive_rate": 0.39059197818429725,
+  "cudnn_deterministic": true
+}

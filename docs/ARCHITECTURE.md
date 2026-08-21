@@ -30,13 +30,18 @@ histopathologic-cancer-detection/
 │
 ├── outputs/
 │   ├── checkpoints/                  [all ignored] *.pt
-│   │   └── baseline_cnn_best.pt      sha256 8123effd…e44d64b
+│   │   ├── baseline_cnn_best.pt      sha256 8123effd…e44d64b
+│   │   └── converged_baseline_cnn_best.pt
+│   │                                 sha256 bd683b12…2cebfd6e
 │   ├── figures/                      [committed] 01..06 *.png
 │   ├── logs/                         [.gitkeep only]
 │   ├── metrics/                      [committed]
 │   │   ├── baseline_cnn_history.csv
 │   │   ├── baseline_cnn_summary.json
-│   │   └── baseline_cnn_evaluation.json
+│   │   ├── baseline_cnn_evaluation.json
+│   │   ├── converged_baseline_cnn_history.csv
+│   │   ├── converged_baseline_cnn_summary.json
+│   │   └── converged_baseline_cnn_evaluation.json
 │   └── submissions/                  [.gitkeep only]
 │
 ├── scripts/                          Entry points
@@ -274,16 +279,20 @@ logits [64,1]  (raw)
 
 ## 6. Training pipeline (`scripts/train_baseline.py`)
 
-1. Resolve paths; `require_dataset()`, `require_split()`.
-2. Load config; resolve `tag` from `--tag` or `experiment.name`.
-3. Construct `EarlyStopping` if `training.early_stopping.enabled`.
-4. `set_seed(seed)` → `cudnn.benchmark = True`.
-5. `resolve_device(training.device)`.
-6. Load split CSVs; optional `stratified_subsample` for `--limit-*` (smoke only).
-7. Build train/val Datasets and DataLoaders (train shuffled with a seeded generator).
-8. Build model from `config["model"]`; build `AdamW`; build scheduler via
+1. Resolve paths; load config; resolve `tag` from `--tag` or `experiment.name`.
+2. **Artifact guard** — `enforce_artifact_guard(paths, tag, force=args.force)`. Runs
+   first, deliberately ahead of `require_dataset()`, because a fresh clone has the
+   committed metrics but not the raw images and the guard would otherwise be unreachable
+   in exactly the case it exists for. Section 11 has the full semantics.
+3. `require_dataset()`, `require_split()`; resolve epochs, batch size, workers, seed,
+   threshold.
+4. Construct `EarlyStopping` if `training.early_stopping.enabled`.
+5. `set_seed(seed)` → `cudnn.benchmark = True`.
+6. `resolve_device(training.device)`.
+7. Load split CSVs; optional `stratified_subsample` for `--limit-*` (smoke only).
+8. Build train/val Datasets and DataLoaders (train shuffled with a seeded generator).
+9. Build model from `config["model"]`; build `AdamW`; build scheduler via
    `build_scheduler(optimizer, scheduler_cfg, epochs)`.
-9. Refuse to overwrite an existing checkpoint for the same tag unless `--force`.
 10. Assemble `run_config` — tag, experiment, hyperparameters, scheduler and early-stopping
     blocks, model kwargs, data block, sample counts, parameter count, device, and a
     `determinism` block recording the live cuDNN flags.
@@ -305,8 +314,10 @@ Scheduler stepping convention: once per epoch, after that epoch's validation pas
 `optimizer.step()` always precedes `scheduler.step()`; torch warns otherwise, and the
 smoke test asserts the training subprocess emits no such warning.
 
-`--epochs` bounds the loop but does NOT retarget `t_max`, so a short run traverses the
-opening steps of the real schedule rather than a compressed imitation.
+With `t_max` set in the config, `--epochs` bounds the loop but does NOT retarget it, so a
+short run traverses the opening steps of the real schedule rather than a compressed
+imitation. With `t_max` omitted it defaults to the effective epoch count instead. Section
+11 has both cases.
 
 ### History CSV schema
 `epoch, train_loss, val_loss, val_roc_auc, val_accuracy, val_precision, val_recall,
@@ -439,10 +450,18 @@ not in `src/`:
   eta_min=eta_min)` for `name: cosine_annealing`.
 - **Any other name raises `ValueError`.** Silently falling back to a constant rate would
   quietly turn a scheduled experiment into a rerun of the baseline.
-- `t_max` defaults to `epochs` and is read from the config when present. A mismatch
-  between `t_max` and `epochs` prints a `NOTE` and continues: a smoke run legitimately
-  stops early while keeping the real schedule, but a full run with a mismatched `t_max` is
-  almost always a mistake.
+- **`step_per` is validated, not merely recorded.** Any value other than `epoch` raises
+  `ValueError`. The loop hard-codes one `scheduler.step()` per epoch, so a config saying
+  anything else would describe a run that did not happen.
+- `t_max` behaviour depends on whether the config states it, and the two cases differ:
+  - **`t_max` present** (the current config, `t_max: 30`): the config wins. `--epochs`
+    then only bounds the loop and does **not** retarget the schedule, so a 3-epoch smoke
+    run walks the first three steps of the real 30-step cosine.
+  - **`t_max` omitted**: it defaults to the effective epoch count, which is `--epochs`
+    when that flag is given. In that case `--epochs` does set the schedule length.
+- A mismatch between `t_max` and `epochs` prints a `NOTE` and continues: a smoke run
+  legitimately stops early while keeping the real schedule, but a full run with a
+  mismatched `t_max` is almost always a mistake.
 
 Stepping convention, enforced by the loop in `train_baseline.py`:
 
@@ -457,15 +476,43 @@ Stepping convention, enforced by the loop in `train_baseline.py`:
 `scripts/verify_converged_training.py` asserts the training subprocess emits no such
 warning on stderr.
 
-`--epochs` bounds the loop but does **not** retarget `t_max`, so a short run traverses the
-opening steps of the real schedule rather than a compressed imitation of it.
+### Artifact guard
+
+A finished experiment's artifacts are evidence; overwriting them by rerunning with a stale
+tag would destroy the comparison this project exists to make. The guard therefore protects
+the **complete set** a tag owns, not just its checkpoint:
+
+| Path | Written by | Committed? |
+|---|---|---|
+| `outputs/checkpoints/<tag>_best.pt` | `train_baseline.py` | no, git-ignored |
+| `outputs/metrics/<tag>_history.csv` | `train_baseline.py` | **yes** |
+| `outputs/metrics/<tag>_summary.json` | `train_baseline.py` | **yes** |
+| `outputs/metrics/<tag>_evaluation.json` | `evaluate_baseline.py` | **yes** |
+
+Guarding the checkpoint alone was not sufficient, and the gap was the inverse of what it
+looks like: the *unprotected* files were the committed ones. On a fresh clone the
+checkpoint is absent by policy while all three metrics files are present, so a
+checkpoint-only guard sees nothing to protect and a rerun silently overwrites the
+committed evidence.
+
+- **Without `--force`:** if *any* protected artifact exists, the script prints every
+  conflicting path, returns exit code 1, and modifies nothing. The check runs before the
+  split is loaded, before any Dataset, DataLoader, or model is constructed, and before
+  CUDA is touched, so a refused run costs milliseconds and leaves the tree byte-identical.
+- **With `--force`:** every existing protected artifact is listed and deleted before the
+  run starts, including `<tag>_evaluation.json`. That one matters most: training never
+  rewrites it, so a surviving evaluation JSON would pair the previous checkpoint's metrics
+  with new weights. The script prints a reminder that the deterministic evaluation must be
+  rerun afterwards.
+- **Nothing is ever deleted without an explicit `--force`.**
+
+Paths come from `ProjectPaths` via `protected_artifacts(paths, tag)`, which is the single
+definition of the set; `verify_converged_training.py` asserts against that same function
+rather than restating the list.
 
 ### Checkpoint lifecycle
 
-1. **Guard.** Before the loop, if `outputs/checkpoints/<tag>_best.pt` already exists and
-   `--force` was not passed, the script prints a refusal and returns exit code 1. A
-   finished experiment's artifacts are evidence; overwriting them by rerunning with a
-   stale tag would destroy the comparison this project exists to make.
+1. **Guard.** See above; it covers the checkpoint along with the three metrics files.
 2. **Write condition.** A checkpoint is written **only** on an epoch that sets a new best
    validation ROC-AUC — the same test early stopping uses.
 3. **Overwrite semantics.** Each new best overwrites `<tag>_best.pt` in place. Only one
@@ -480,7 +527,9 @@ and the policy must scale to large ResNet checkpoints.
 
 ### History CSV lifecycle
 
-`outputs/metrics/<tag>_history.csv`, 16 columns, schema in section 6.
+`outputs/metrics/<tag>_history.csv`, 16 columns, schema in section 6. Protected by the
+artifact guard above, which is what lets the rewrite-every-epoch behaviour below be safe:
+within a run the file is the run's own, and across runs the guard refuses.
 
 - One row is appended in memory per epoch, and the **entire file is rewritten from
   scratch after every epoch**. A crashed or interrupted run therefore still leaves a
@@ -567,13 +616,27 @@ Why it was deferred rather than built:
    but smaller than `min_delta` would still be the best model seen, so either the
    checkpoint criterion moves with it — changing model selection, which is a much larger
    decision — or the two criteria diverge and the guarantee documented above is lost.
-2. Introducing it now would change the protocol in the middle of a controlled comparison
+2. Introducing it would have changed the protocol in the middle of a controlled comparison
    against Experiment 1, which ran with no early stopping at all.
 3. The right threshold should be chosen against measured epoch-to-epoch ROC-AUC deltas
-   from a converged 30-epoch run. Those deltas do not exist yet.
+   from a converged 30-epoch run.
 
-Decision point: re-evaluate after Experiment 2 produces its history CSV. Tracked in
-`docs/ROADMAP.md`.
+### What Experiment 2 added to the question
+
+Reason 3 has been answered. `converged_baseline_cnn_history.csv` supplies the deltas that
+were missing: over the run's closing epochs the epoch-to-epoch ROC-AUC change was
+approximately **2.9e-5 to 9.0e-5**, an order of magnitude above the proposed 1e-5 and an
+order of magnitude above the ~3e-6 autotuner noise floor. **A `min_delta` of 1e-5 would
+therefore not have stopped this run any earlier**, because every late improvement cleared
+it comfortably.
+
+Reasons 1 and 2 are untouched by that. Reason 2 no longer applies once Experiment 2 is
+closed, but reason 1 is the substantive one: adopting `min_delta` still means deciding
+whether the checkpoint criterion moves with it, and that is a model-selection change, not
+a bookkeeping tweak.
+
+**Status is unchanged: `min_delta` is NOT IMPLEMENTED**, and adoption stays deferred
+pending that checkpoint-selection decision. Tracked in `docs/ROADMAP.md`.
 
 ## 13. Determinism policy
 
@@ -594,9 +657,11 @@ path.
 
 `cudnn.benchmark=True` lets the autotuner time several convolution algorithms for each
 layer shape and keep the fastest. That is worth real wall-clock time across a full
-training run — the baseline's 10 epochs took 13.82 minutes and the converged run is
-budgeted at roughly 41. The price is that the winning algorithm depends on how loaded the
-machine happened to be when the timing ran.
+training run: the baseline's 10 epochs took a measured **13.82 minutes** and the converged
+run's 30 epochs a measured **57.08 minutes**. The converged run had been budgeted at
+roughly 41 minutes, and that prediction failed; the cause was not measured, so none is
+offered here. The price of the autotuner is that the winning algorithm depends on how
+loaded the machine happened to be when the timing ran.
 
 The cost of that price was **measured**, not assumed, on the committed baseline checkpoint
 over the 44,005-patch validation split:
@@ -648,9 +713,15 @@ and it executes arbitrary code on load.
 ### Scheduler state
 
 `scheduler_state_dict` — `scheduler.state_dict()`, or **`None` when the run had no
-scheduler**. The key is **always present**, so a reader never has to guess whether it is
-missing because the run predates schedulers or because the run genuinely had none.
+scheduler**. Every checkpoint written by the current implementation carries the key, so
+for those a reader never has to guess whether it is missing or the run genuinely had none.
 Verified to round-trip under `weights_only=True`.
+
+One legacy exception: `baseline_cnn_best.pt` was written before `save_checkpoint` grew its
+`scheduler` argument, so that file **lacks the key entirely**. Read it with
+`checkpoint.get("scheduler_state_dict")` rather than indexing. It is not being rewritten:
+the checkpoint is committed evidence for Experiment 1, and regenerating it to add a `None`
+would change its hash for no scientific gain.
 
 ### Configuration snapshot
 
