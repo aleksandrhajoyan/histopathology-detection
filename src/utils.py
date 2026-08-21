@@ -11,11 +11,13 @@ the checkout can be moved or cloned by another user without edits.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import random
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 DEFAULT_SEED = 42
 
@@ -188,6 +190,52 @@ def set_seed(seed: int = DEFAULT_SEED, *, deterministic: bool = False) -> int:
         torch.backends.cudnn.benchmark = True
 
     return seed
+
+
+@contextmanager
+def deterministic_cudnn() -> Iterator[None]:
+    """Pin cuDNN to deterministic, non-autotuning algorithms for the enclosed block.
+
+    Training deliberately does the opposite. :func:`set_seed` leaves
+    ``cudnn.benchmark=True`` so the autotuner can time several convolution algorithms and
+    keep the fastest. The price is that the winner depends on machine load when it timed
+    them, and two mathematically equivalent algorithms still disagree in the last few
+    floating-point digits.
+
+    Measured on the Experiment 1 checkpoint over the 44,005-patch validation split, that
+    disagreement moves ROC-AUC by 3e-6 and flips 4 samples across the 0.5 threshold,
+    because 12 patches sit within 0.001 of it. Irrelevant for choosing between models;
+    not acceptable for a confusion matrix that goes into a report and should reproduce
+    exactly. Evaluation is cheap and runs once, so it gives up the autotuner.
+
+    This is not :func:`set_seed` with ``deterministic=True``. That helper also turns on
+    ``torch.use_deterministic_algorithms``, which the evaluator has never used. Error
+    analysis and evaluation must share *this* context manager, not a second copy and not
+    the stricter ``set_seed`` path.
+
+    These flags are process-wide, so the previous values are restored on exit rather than
+    left mutated for whatever runs next in the same interpreter.
+    """
+    import torch
+
+    previous_deterministic = torch.backends.cudnn.deterministic
+    previous_benchmark = torch.backends.cudnn.benchmark
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+    try:
+        yield
+    finally:
+        torch.backends.cudnn.deterministic = previous_deterministic
+        torch.backends.cudnn.benchmark = previous_benchmark
+
+
+def sha256_file(path: Path | str) -> str:
+    """SHA-256 of a file, streamed so checkpoints do not have to fit in RAM."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 # --------------------------------------------------------------------------------------

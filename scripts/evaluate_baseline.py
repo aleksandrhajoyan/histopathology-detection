@@ -11,7 +11,8 @@ The Kaggle test set is deliberately untouched: it ships without labels, so no me
 be computed on it. Test-set inference belongs to the submission phase.
 
 Inference here runs under deterministic cuDNN, unlike training. See
-:func:`deterministic_cudnn` for why the two differ.
+:func:`src.utils.deterministic_cudnn` for why the two differ. The context manager lives
+in ``src/utils.py`` so evaluation and error analysis cannot drift into two copies.
 """
 
 from __future__ import annotations
@@ -19,13 +20,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
-import torch  # noqa: E402
 from torch import nn  # noqa: E402
 
 from src.dataset import HistopathologyDataset, build_dataloader  # noqa: E402
@@ -34,38 +33,7 @@ from src.model import architecture_kwargs, build_model, count_parameters  # noqa
 from src.split import load_split  # noqa: E402
 from src.trainer import load_checkpoint, resolve_device, validate_one_epoch  # noqa: E402
 from src.transforms import build_val_transform  # noqa: E402
-from src.utils import get_paths, set_seed  # noqa: E402
-
-
-@contextmanager
-def deterministic_cudnn():
-    """Pin cuDNN to deterministic, non-autotuning algorithms for the enclosed block.
-
-    Training deliberately does the opposite. ``src/utils.set_seed`` leaves
-    ``cudnn.benchmark=True`` so the autotuner can time several convolution algorithms and
-    keep the fastest, which is worth real wall-clock time across a full training run. The
-    price is that the winner depends on how loaded the machine happened to be when the
-    timing ran, and two algorithms that are mathematically equivalent still disagree in
-    the last few floating-point digits.
-
-    Measured on the baseline checkpoint over the 44,005-patch validation split, that
-    disagreement moves ROC-AUC by 3e-6 and flips 4 samples across the 0.5 threshold,
-    because 12 patches sit within 0.001 of it. Irrelevant for choosing between models;
-    not acceptable for a confusion matrix that goes into a report and should reproduce
-    exactly. Evaluation is cheap and runs once, so it gives up the autotuner.
-
-    These flags are process-wide, so the previous values are restored on exit rather than
-    left mutated for whatever runs next in the same interpreter.
-    """
-    previous_deterministic = torch.backends.cudnn.deterministic
-    previous_benchmark = torch.backends.cudnn.benchmark
-    torch.backends.cudnn.deterministic = True
-    torch.backends.cudnn.benchmark = False
-    try:
-        yield
-    finally:
-        torch.backends.cudnn.deterministic = previous_deterministic
-        torch.backends.cudnn.benchmark = previous_benchmark
+from src.utils import deterministic_cudnn, get_paths, set_seed  # noqa: E402
 
 
 def display_path(path: Path, root: Path) -> str:
