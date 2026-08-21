@@ -1172,8 +1172,8 @@ Phase 8 and remain untested.
 
 FN and TP centre-minus-border distributions overlap and both cross zero. FP and TN
 distributions also overlap. Coarse intensity/texture summaries provide no clear
-separable centre/border signature. Do **not** infer where the network attends. That
-remains Phase 10 Grad-CAM.
+separable centre/border signature. Those summaries are not localization attribution.
+Phase 10 Grad-CAM is recorded as Experiment 6.
 
 ### Galleries
 
@@ -1211,68 +1211,164 @@ No manual selection. No TP/TN “representative” gallery.
 
 `--limit-val` cannot be combined with `--tag pretrained_resnet18`.
 
-#### Comparison against Experiment 2 and the decision rule
+---
 
-Both columns are deterministic re-evaluations of a saved checkpoint on the same 44,005
-validation patches at threshold 0.5.
+## Experiment 6 — Grad-CAM of `pretrained_resnet18` (Phase 10)
 
-| Metric | Experiment 2 (`BaselineCNN`) | Experiment 4 (pretrained ResNet18) |
+**Status:** COMPLETE
+**Tag:** `pretrained_resnet18` (frozen checkpoint; no training, no threshold tuning)
+**Kind:** analysis, not a training experiment
+**Record:** Implementation, canonical artifacts, and documentation are included in this
+Phase 10 record revision. The checkpoint remains git-ignored by policy.
+**Objective:** On preregistered errors and correct controls of the selected system, where
+does positive-logit Grad-CAM mass lie relative to the labelled central 32×32 region?
+
+### Scientific question
+
+On the same validation split used to select epoch 27, for 128 preregistered samples,
+where is positive-class raw-logit Grad-CAM mass on `layer3[-1].conv2`, and what
+descriptive fraction of that mass falls in the central 32×32? This is post-hoc
+gradient-based localization attribution. It is not attention, segmentation, causal
+reliance, or an independent test.
+
+### Scope limitation
+
+Every conclusion below is descriptive analysis of the **model-selection split**. Patient,
+slide, and WSI metadata are unavailable, so the random patch split may be optimistic and
+does not measure independent cross-slide generalisation. The Kaggle test set was not
+used. Zero-CAMs were retained. Samples were not replaced after viewing maps.
+
+### Preregistered samples
+
+Derived from locked `outputs/metrics/pretrained_resnet18_predictions.csv` (SHA-256
+`5d3a2f1c87dbf0eca5ef1ef1803e809f444f96273f9e0ba746200db72e2394f4`) by margin then full
+id, stable mergesort, before any CAM forward.
+
+| Group | n | Rule |
 |---|---|---|
-| ROC-AUC | 0.9876535381681399 | **0.9971155347841053** |
-| val_loss | 0.136952 | 0.076872 |
-| Accuracy | 0.950983 | 0.979957 |
-| Precision | 0.955725 | 0.972974 |
-| Recall | 0.921674 | 0.977669 |
-| F1 | 0.938391 | 0.975316 |
-| Confusion (tn/fp/fn/tp) | 25,421 / 761 / 1,396 / 16,427 | 25,698 / 484 / 398 / 17,425 |
-| False negatives | 1,396 | **398** |
-| False positives | 761 | 484 |
-| Predicted positive rate | 39.06% | 40.70% (true 40.50%) |
+| confident FN | 16 | Phase 9 `rank_gallery`, margin descending |
+| boundary FN | 16 | Phase 9 `rank_gallery`, margin ascending |
+| confident FP | 16 | Phase 9 `rank_gallery`, margin descending |
+| boundary FP | 16 | Phase 9 `rank_gallery`, margin ascending |
+| confident TP | 16 | same sort among TP |
+| boundary TP | 16 | same sort among TP |
+| confident TN | 16 | same sort among TN |
+| boundary TN | 16 | same sort among TN |
 
-**delta = 0.9971155347841053 − 0.9876535381681399 = +0.009461996615965362**
+128 unique IDs.
 
-**Decision: practical improvement**, because `delta >= +0.0010`. This system is adopted as
-the **new project reference**. Canonical ROC-AUC **0.9971155347841053**.
+### Target and layers
 
-ROC-AUC's distance from 1.0 fell from 0.0123464618318601 to 0.0028844652158947 — about
-**76.6% of the remaining gap closed** by the combined system change.
+- Target: **positive-class raw logit** for every sample. Not sigmoid probability. Not
+  predicted-class score.
+- Primary: `layer3[-1].conv2`, expected feature map 6×6.
+- Sensitivity: `layer4[-1].conv2`, expected feature map 3×3.
+- Layers are not averaged or otherwise combined.
 
-This is not a significance test, not a population-level causal effect, and **not**
-evidence that pretraining, ResNet architecture, or the 1e-4 learning rate specifically
-caused the gain. Those variables moved together.
+Grad-CAM: eval mode; spatial-mean channel weights; ReLU of the weighted activation sum;
+explicit all-zero maps; nonzero maps divided by their maximum, bilinear upsample to
+96×96 with `align_corners=False`, clamp to [0, 1]. Center area baseline **1/9 ≈ 0.1111**.
 
-#### Conclusions
+### Deterministic replay
 
-1. Under the locked Phase 5 protocol, ImageNet-pretrained ResNet18 reached deterministic
-   validation ROC-AUC **0.9971155347841053**, a continuous delta of **+0.00946** versus
-   Experiment 2, above the preregistered +0.0010 band.
-2. **The project reference is now 0.9971155347841053.** Later comparisons use this number,
-   not 0.9876535381681399 and not 0.97927192701084.
-3. Best epoch was 27 of 30. Training-time ROC-AUC over epochs 27-30 was 0.997115, 0.997094,
-   0.997107, 0.997107. That is a late plateau of this run, **not** a proven architecture
-   ceiling.
-4. Early stopping did not fire. Patience 7 remains untested as a stopping path.
-5. The Kaggle test set was never touched. The threshold remains untuned.
+Each selected ID is forwarded in its original contiguous Phase 9 validation window
+(configured batch size 64; last remainder 37). A separate forward/backward is run per
+sample and layer. Rebuild: `weights_only=True`, architecture-only `build_model`,
+`strict=True`, no `apply_initialization`. Shared `deterministic_cudnn()`. ImageNet
+validation transform from the checkpoint config.
 
-#### Limitations
-- System comparison only. Architecture, parameter count, ImageNet initialisation, peak LR,
-  `eta_min`, and the absence of BaselineCNN dropout all moved.
-- Single seed. Training-run variance has never been estimated in this project.
-- No slide/patient metadata exists; the random patch split may produce an optimistic
-  validation estimate and does not measure independent cross-slide generalisation.
-- Best epoch was not the final epoch, but a hard capacity ceiling was not demonstrated.
-- Validation performance is not Kaggle test performance.
+Canonical workflow (verification precedes generation; neither command is rerun here):
 
-#### Artifacts
-| Path | Notes |
-|---|---|
-| `outputs/checkpoints/pretrained_resnet18_best.pt` | git-ignored; SHA-256 `f388fdec…0f052dcf` |
-| `outputs/metrics/pretrained_resnet18_history.csv` | 30 rows x 16 columns; SHA-256 `8d04d65e…0fca19e1` |
-| `outputs/metrics/pretrained_resnet18_summary.json` | SHA-256 `a5eda590…4e643839` |
-| `outputs/metrics/pretrained_resnet18_evaluation.json` | canonical deterministic metrics; SHA-256 `2bc97976…f9429579` |
-
-### Commands
 ```powershell
-.\.venv\Scripts\python.exe scripts\train_baseline.py
-.\.venv\Scripts\python.exe scripts\evaluate_baseline.py --tag pretrained_resnet18
+.\.venv\Scripts\python.exe scripts\verify_gradcam.py
+.\.venv\Scripts\python.exe scripts\generate_gradcam.py --mode canonical
+```
+
+Observed wall-clock runtime reported for the canonical run: 25.6 s; runtime is not
+serialized in the canonical summary. 256 rows. All 128 selected IDs used batch size
+**64** (none fell in the final 37-sample window). Max locked-CSV logit delta
+**7.105e-15**; max probability delta **5.960e-08**.
+
+### Verification (before the canonical run)
+
+`scripts/verify_gradcam.py` exit 0: synthetic analytical CAM; hook cleanup including
+exception; checkpoint state remained unchanged; parameter gradients were cleared after
+each CAM call; offline rebuild 11,177,025 parameters; 64 error IDs exactly matched the
+four Phase 9 `rank_gallery` prefixes; 64 TP/TN controls matched the preregistered
+margin/full-ID stable mergesort; pixel hashes exact; two independent temporary smokes
+byte-identical; Phase 9 artifacts unchanged.
+
+### Primary layer3 center-mass (nonzero CAMs)
+
+| Group | zeros | median | Q1 | Q3 | center peaks |
+|---|---|---|---|---|---|
+| confident FN | 0/16 | 0.174 | 0.119 | 0.190 | 3/16 |
+| boundary FN | 0/16 | 0.095 | 0.024 | 0.148 | 1/16 |
+| confident FP | 1/16 | 0.045 | 0.010 | 0.153 | 2/15 |
+| boundary FP | 0/16 | 0.150 | 0.084 | 0.202 | 3/16 |
+| confident TP | 1/16 | 0.037 | 0.020 | 0.104 | 0/15 |
+| boundary TP | 1/16 | 0.115 | 0.034 | 0.198 | 2/15 |
+| confident TN | 0/16 | 0.153 | 0.101 | 0.172 | 1/16 |
+| boundary TN | 0/16 | 0.154 | 0.083 | 0.231 | 4/16 |
+
+Some group medians are above 1/9 and others below it. Error and control distributions
+overlap. Center mass and center peak can disagree for diffuse maps. This is **not** a
+uniform centre-localization pattern.
+
+Primary zero-CAMs retained: confident FP rank 7; confident TP rank 1; boundary TP rank 9.
+The confident TP rank-1 zero-CAM is **not** in the presentation figure.
+
+### Sensitivity layer4
+
+Keep separate from the primary result. Confident FN: **13/16** zero-CAM. Confident TN:
+**16/16** zero-CAM. That is consistent with the preregistered limitation that ReLU
+Grad-CAM can suppress negative evidence for a positive-logit target. It does not identify
+a cause and does not describe model attention. layer3 and layer4 must not be combined or
+treated as equivalent.
+
+### Approved conclusion
+
+On the preregistered layer3 target, Grad-CAM did not reveal a single consistent pattern of
+positive-logit attribution concentration within the central 32×32 region. Group
+distributions were broad and overlapping, and center peaks were uncommon. This descriptive
+result is layer-dependent and does not establish spatial reliance.
+
+Bilinear 6×6→96×96 and 3×3→96×96 overlays are not pixel-precise. Attribution outside
+the centre is not automatically a defect: Phase 1 found class signal across the full patch.
+
+### Unsupported claims
+
+Do not say that the model looks at, relies on, or attends to a region; that a heatmap
+explains a prediction; or that the result is causal, a segmentation, a necessity test, a
+shortcut proof, tumour morphology, independent validation, or cross-slide generalisation.
+
+### Presentation figure
+
+`outputs/figures/pretrained_resnet18_gradcam_presentation_rank1.png` contains only rank-1
+of the four locked error groups: confident FN, boundary FN, confident FP, boundary FP.
+It does not contain TP/TN controls.
+
+The four `pretrained_resnet18_gradcam_gallery_*.png` files contain primary
+`layer3[-1].conv2` CAMs only. No layer4 gallery figures were generated.
+
+### Artifacts
+
+| Path | SHA-256 |
+|---|---|
+| `outputs/metrics/pretrained_resnet18_gradcam_metrics.csv` | `8b05f5a42a3980e436c476d4297fc9c19408036aaf5caf544f2a02a1fc30bbaa` |
+| `outputs/metrics/pretrained_resnet18_gradcam_summary.json` | `4a2cca439000a3a9c71810eb3d32e972f6b057bf0a65720601f07280554ecd45` |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fn_confident.png` | `28e41626eafede395988c02d214a56a9848aaeb7873370ec00e907cdcd349ecd` |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fn_boundary.png` | `3f11857ccc39a1d43039dd60cb483ad28560df04ca3bfbda01984a8e0353c6a5` |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fp_confident.png` | `81bf7c0ce3532d9ef80e854bd3a656704bd1d4644e3725fe51e419598018b5e7` |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fp_boundary.png` | `8767f0481a9567dcb1b60e23e2adf2852e891de9d38fbba041c6aa8b525f6227` |
+| `outputs/figures/pretrained_resnet18_gradcam_presentation_rank1.png` | `0af815b05f56875f36a18f09873a38d95d58cea59614d6bdcbd53303eaa7c2bf` |
+
+Checkpoint SHA-256 unchanged: `f388fdec7cfea69c05fd30b24b2164edb1a9d16cce1302776c3285a50f052dcf`.
+No raw CAM arrays. No timestamps.
+
+### Commands (analysis only; do not train)
+
+```powershell
+.\.venv\Scripts\python.exe scripts\verify_gradcam.py
+.\.venv\Scripts\python.exe scripts\generate_gradcam.py --mode canonical
 ```

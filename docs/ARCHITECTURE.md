@@ -35,7 +35,8 @@ histopathologic-cancer-detection/
 │   │   ├── baseline_cnn_best.pt      sha256 8123effd…e44d64b
 │   │   └── converged_baseline_cnn_best.pt
 │   │                                 sha256 bd683b12…2cebfd6e
-│   ├── figures/                      [committed] EDA 01..06 *.png; Phase 9 error_*.png
+│   ├── figures/                      [committed] EDA 01..06 *.png; Phase 9 error_*.png;
+│   │                                 Phase 10 gradcam_*.png
 │   ├── logs/                         [.gitkeep only]
 │   ├── metrics/                      [committed]
 │   │   ├── baseline_cnn_history.csv
@@ -51,7 +52,9 @@ histopathologic-cancer-detection/
 │   │   ├── pretrained_resnet18_summary.json
 │   │   ├── pretrained_resnet18_evaluation.json
 │   │   ├── pretrained_resnet18_predictions.csv
-│   │   └── pretrained_resnet18_error_summary.json
+│   │   ├── pretrained_resnet18_error_summary.json
+│   │   ├── pretrained_resnet18_gradcam_metrics.csv
+│   │   └── pretrained_resnet18_gradcam_summary.json
 │   └── submissions/                  [.gitkeep only]
 │
 ├── scripts/                          Entry points
@@ -64,6 +67,8 @@ histopathologic-cancer-detection/
 │   ├── verify_resnet18.py            Phase 5 construction, init/rebuild, VRAM, subset smoke
 │   ├── analyze_errors.py             Phase 9; frozen-checkpoint error analysis
 │   ├── verify_error_analysis.py      Phase 9 gates, evaluator SHA regression, subset smoke
+│   ├── generate_gradcam.py           Phase 10; frozen-checkpoint Grad-CAM
+│   ├── verify_gradcam.py             Phase 10 units, locked IDs, two-run smoke
 │   ├── compute_normalization_stats.py  Phase 4; measures the train-only statistics
 │   └── verify_normalization_stats.py   Phase 4; verifies them and the preset
 │
@@ -78,6 +83,7 @@ histopathologic-cancer-detection/
 │   ├── metrics.py
 │   ├── trainer.py
 │   ├── error_analysis.py             Phase 9; identified batches, gates, figures; COMPLETE
+│   ├── gradcam.py                    Phase 10; Grad-CAM primitive and descriptors; COMPLETE
 │   ├── eda_utils.py
 │   └── predict.py                    Placeholder; standalone inference, NOT implemented
 │
@@ -232,6 +238,20 @@ CSV writers live here. Canonical artifacts:
 and 11 `outputs/figures/pretrained_resnet18_error_*.png`. Scientific conclusions are in
 `docs/EXPERIMENT_LOG.md` Experiment 5, not here.
 
+### `src/gradcam.py`
+Library for Phase 10. No CLI, no training, no optimizer, no ImageNet download, no
+`apply_initialization`. Manual Grad-CAM: eval mode, forward-hook activations, tensor
+gradient hook (not a module full-backward hook), channel weights as spatial means of
+gradients, ReLU of the weighted sum, explicit all-zero handling, max-normalize the
+nonzero low-resolution map, bilinear upsample to 96x96 with `align_corners=False`, clamp
+to [0, 1]. Target is the **positive-class raw logit** for every sample, never sigmoid
+probability and never predicted-class score. Primary layer `layer3[-1].conv2` (expected
+6x6); sensitivity `layer4[-1].conv2` (expected 3x3); layers are not averaged.
+Descriptors: zero flag; for nonzero maps, center/border mass, baseline 1/9, enrichment,
+row-major peak, peak-in-center; SHA-256 of contiguous little-endian float32 96x96 bytes.
+Zero-CAM mass and peak fields are undefined (`None`), not zero. Hooks are removed in
+`finally`. Scientific conclusions are in `docs/EXPERIMENT_LOG.md` Experiment 6, not here.
+
 ### `src/trainer.py`
 Policy-free loop primitives and checkpoint I/O. Orchestration lives in the scripts.
 
@@ -277,6 +297,8 @@ Not implemented.
 | `verify_resnet18.py` | Phase 5 gates: registry, 1-logit head, no-download rebuild, IMAGENET1K_V1 provenance, checkpoint round-trip, CPU/CUDA, batch-64 VRAM probe, subset smoke. Does not launch the 30-epoch run. | 0 / 1 |
 | `analyze_errors.py` | Phase 9 error analysis of a frozen checkpoint. Ids travel with the batch. Canonical Gate 0 is mandatory on the full split; `--limit-val` is smoke-only and cannot use the canonical tag. Canonical `pretrained_resnet18` run is COMPLETE (Gate 0 and Gate S PASS). | 0 / 1 |
 | `verify_error_analysis.py` | Phase 9 gates: synthetic units, CSV round-trip, CLI refusals, evaluator SHA regression, 257-row remainder smoke. Does not launch the canonical run. | 0 / 1 |
+| `generate_gradcam.py` | Phase 10 Grad-CAM of a frozen checkpoint. Replays each selected ID in its original validation batch window (64; last remainder 37). Canonical mode writes 256 sample×layer rows, four primary-layer3 error galleries, and one rank-1 presentation figure. No layer4 galleries. Smoke cannot use the canonical tag or canonical output directories. Refuses overwrite unless `--force`. Never writes Phase 9 artifacts. Canonical `pretrained_resnet18` run is COMPLETE. | 0 / 1 |
+| `verify_gradcam.py` | Phase 10 gates: synthetic CAM, hook cleanup, offline rebuild, 64 error IDs vs Phase 9 `rank_gallery`, 64 TP/TN controls vs the locked margin/full-ID mergesort, two independent temporary smokes. Does not launch the canonical 128×2 run. | 0 / 1 |
 | `compute_normalization_stats.py` | Measures per-channel mean/std over the fixed training split only and writes `data/train_normalization_stats.json`. Refuses to overwrite without `--force`; `--limit` is debug-only and may not write the canonical path. | 0 / 1 |
 | `verify_normalization_stats.py` | 92 checks: accumulator arithmetic on synthetic pixels, the committed artifact re-derived from its raw integers, preset-to-artifact equality, the incumbent presets, transform ordering, and the D4 policy. Reads no image, builds no model, touches no GPU. | 0 / 1 |
 
@@ -411,7 +433,7 @@ committed `baseline_cnn_history.csv` predates it and has 15 columns.
 4. Build the validation Dataset with `build_val_transform` and an unshuffled DataLoader.
 5. Run inference inside `deterministic_cudnn()` from `src/utils.py` — a context manager
    that saves both cuDNN flags, sets `deterministic=True` / `benchmark=False`, and
-   restores them in a `finally`. Error analysis imports the same function. These flags
+   restores them in a `finally`. Error analysis and Grad-CAM import the same function. These flags
    are process-wide, so restoring matters.
 6. Compute metrics; print the confusion matrix, predicted vs actual positive rate, and
    the probability range.
@@ -460,6 +482,14 @@ Per experiment `<tag>`:
 - `outputs/metrics/<tag>_error_summary.json` — Phase 9 rates, gates, provenance
   (canonical SHA-256 `158ab4f7…142440`)
 - `outputs/figures/<tag>_error_*.png` — Phase 9 figures (11 locked stems)
+- `outputs/metrics/<tag>_gradcam_metrics.csv` — Phase 10 one row per sample×layer
+  (canonical: `pretrained_resnet18`, SHA-256
+  `8b05f5a42a3980e436c476d4297fc9c19408036aaf5caf544f2a02a1fc30bbaa`)
+- `outputs/metrics/<tag>_gradcam_summary.json` — Phase 10 provenance, ordered IDs,
+  per-group summaries (canonical SHA-256
+  `4a2cca439000a3a9c71810eb3d32e972f6b057bf0a65720601f07280554ecd45`)
+- `outputs/figures/<tag>_gradcam_*.png` — four primary-layer3 error galleries plus rank-1
+  presentation; no layer4 galleries
 - `outputs/figures/*.png` — committed, including EDA `01..06`
 
 `.gitignore` excludes `outputs/**`, then re-includes `outputs/figures/`,
@@ -479,7 +509,8 @@ utils.py        (no internal deps)
    ├── model.py     (torch; torchvision imported lazily for ResNet18)
    ├── metrics.py   (sklearn only)
    ├── trainer.py   (torch/numpy only)
-   └── error_analysis.py -> dataset, metrics, utils (matplotlib lazy in figure writers)
+   ├── error_analysis.py -> dataset, metrics, utils (matplotlib lazy in figure writers)
+   └── gradcam.py   (torch/numpy only)
 
 scripts/train_baseline.py            -> dataset, metrics, model, split, trainer,
                                         transforms, utils
@@ -489,6 +520,11 @@ scripts/analyze_errors.py            -> error_analysis, metrics, model, split, t
                                         transforms, utils
 scripts/verify_error_analysis.py     -> error_analysis, metrics, utils (+ subprocess to
                                         evaluate_baseline.py / analyze_errors.py)
+scripts/generate_gradcam.py          -> error_analysis, gradcam, model, split, trainer,
+                                        transforms, utils
+scripts/verify_gradcam.py            -> error_analysis, gradcam, model, split, trainer,
+                                        transforms, utils (+ subprocess to
+                                        generate_gradcam.py)
 scripts/verify_data_pipeline.py      -> split, utils (+ dataset, transforms lazily)
 scripts/verify_model.py              -> model, utils
 scripts/verify_resnet18.py           -> model, trainer, utils (+ subprocess to

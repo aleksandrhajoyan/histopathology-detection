@@ -5,12 +5,12 @@ Kaggle [Histopathologic Cancer Detection](https://www.kaggle.com/c/histopatholog
 competition. A patch is labelled positive when tumour tissue is present in its central
 32x32 region.
 
-**Status: pretrained ResNet18 complete. Canonical error analysis complete.** Best
-validation ROC-AUC so far: **0.997116** (`pretrained_resnet18`, epoch 27 of 30). That
-figure, not 0.987654, is the current project reference. Error analysis is descriptive of
-the same validation split used to select that epoch — not an independent test, not
-cross-slide evidence, and not proof of shortcut learning. Grad-CAM and the standalone
-inference script are not implemented — see [Status](#status).
+**Status: pretrained ResNet18 complete. Canonical error analysis complete. Grad-CAM
+complete.** Best validation ROC-AUC so far: **0.997116** (`pretrained_resnet18`, epoch 27
+of 30). That figure, not 0.987654, is the current project reference. Error analysis and
+Grad-CAM are descriptive of the same validation split used to select that epoch — not an
+independent test, not cross-slide evidence, and not proof of spatial reliance. The
+standalone inference script is not implemented — see [Status](#status).
 
 ## Dataset
 
@@ -210,6 +210,23 @@ Cost: **73.62 min**, **1,688 MiB** peak reserved VRAM. Early stopping did not fi
 streak 3 against patience 7). Protocol and limitations: `docs/EXPERIMENT_LOG.md`
 Experiment 4.
 
+### Grad-CAM (Phase 10)
+
+Attribution analysis of the frozen epoch-27 checkpoint, not a training experiment and not
+a change to the 0.997116 reference. Positive-class raw logit; primary layer
+`layer3[-1].conv2` (6x6); 128 preregistered samples (64 locked Phase 9 errors plus 64
+TP/TN controls). 256 rows; batch-window replay size 64. The four gallery figures are
+primary layer3 overlays only.
+
+On the preregistered layer3 target, Grad-CAM did not reveal a single consistent pattern of
+positive-logit attribution concentration within the central 32x32 region. Group
+distributions were broad and overlapping, and center peaks were uncommon. This descriptive
+result is layer-dependent and does not establish spatial reliance.
+
+The presentation figure is rank-1 of the four error groups only (confident/boundary FN and
+FP). It does not include TP/TN controls. Full record: `docs/EXPERIMENT_LOG.md` Experiment
+6. Figures: `outputs/figures/pretrained_resnet18_gradcam_*.png`.
+
 ### Reproducibility of these figures
 
 Training runs with `cudnn.benchmark=True`, letting cuDNN time several convolution
@@ -237,6 +254,12 @@ The converged run was re-evaluated twice in separate processes and produced a
 byte-identical artifact, so its reported numbers are reproducible in the same sense. The
 pretrained ResNet18 evaluation was also byte-identical across two processes
 (SHA-256 `2bc97976…f9429579`).
+
+Grad-CAM generation uses the same shared `deterministic_cudnn()` context as evaluation.
+Verification ran two independent noncanonical smoke generations; their CSV, JSON, and PNG
+bytes and per-CAM hashes were identical. Canonical Grad-CAM artifacts are pinned by
+SHA-256 in `docs/EXPERIMENT_LOG.md` Experiment 6. That does **not** claim the canonical
+128×2 run itself was executed twice.
 
 ### Cost
 
@@ -269,6 +292,7 @@ src/
   metrics.py             ROC-AUC, accuracy, precision, recall, F1, confusion matrix
   trainer.py             train/validate loops and checkpoint I/O
   error_analysis.py      Phase 9 identified batches, gates, figures
+  gradcam.py             Phase 10 Grad-CAM primitive and descriptors
   eda_utils.py           helpers for the EDA notebook
 scripts/
   make_split.py          generate the split artifacts
@@ -281,6 +305,8 @@ scripts/
   verify_resnet18.py     Phase 5 ResNet18 construction, init/rebuild, VRAM, subset smoke
   analyze_errors.py      Phase 9 frozen-checkpoint error analysis
   verify_error_analysis.py  Phase 9 units, evaluator SHA regression, remainder smoke
+  generate_gradcam.py    Phase 10 frozen-checkpoint Grad-CAM
+  verify_gradcam.py      Phase 10 units, locked IDs, two-run smoke
 notebooks/01_eda.ipynb   exploratory data analysis
 ```
 
@@ -324,16 +350,24 @@ Error analysis of the frozen checkpoint (does not train):
 .\.venv\Scripts\python.exe scripts\analyze_errors.py --tag pretrained_resnet18
 ```
 
+Grad-CAM of the frozen checkpoint (does not train; canonical mode refuses a subset):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\verify_gradcam.py
+.\.venv\Scripts\python.exe scripts\generate_gradcam.py --mode canonical
+```
+
 Checkpoints are written to `outputs/checkpoints/` and are not committed.
 
 ## Status
 
 Done: EDA, deterministic split, verified data pipeline, baseline CNN, converged baseline
 CNN, dataset-specific normalisation (no practical improvement; ImageNet retained),
-ImageNet-pretrained ResNet18 (practical improvement; new reference **0.997116**), and
+ImageNet-pretrained ResNet18 (practical improvement; new reference **0.997116**),
 descriptive error analysis of that model on the model-selection split (398 FN / 484 FP;
 rare low-texture positives were disproportionately difficult; coarse centre/border
-statistics did not separate errors).
+statistics did not separate errors), and Grad-CAM on 128 preregistered samples (no single
+consistent centre-concentration pattern on layer3; not spatial reliance).
 
-Not yet implemented: threshold analysis, Grad-CAM, standalone `predict.py` inference path,
-Kaggle submission generation.
+Not yet implemented: threshold analysis, standalone `predict.py` inference path, Kaggle
+submission generation.

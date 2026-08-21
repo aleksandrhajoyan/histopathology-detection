@@ -347,27 +347,52 @@ only.
   “Most errors were not immediately adjacent to threshold 0.5.”
 - **Centre/border:** FN vs TP and FP vs TN centre-minus-border distributions overlap and
   both cross zero. Coarse intensity/texture summaries provide no clear separable
-  centre/border signature. Do not infer where the network attends.
+  centre/border signature. Those summaries are not localization attribution.
 - **Galleries:** four deterministic ranked prefixes only (confident FN, confident FP,
   boundary FN, boundary FP). No manual selection. No TP/TN “representative” gallery.
 - **Artifacts:** `outputs/metrics/pretrained_resnet18_predictions.csv` SHA-256
   `5d3a2f1c…2394f4`; `outputs/metrics/pretrained_resnet18_error_summary.json` SHA-256
   `158ab4f7…142440`; 11 figures `outputs/figures/pretrained_resnet18_error_*.png`. No
   checkpoint modification.
-- **Next analysis:** Phase 10 Grad-CAM, using the deterministic gallery IDs from this
-  phase.
+- **Follow-on:** Phase 10 Grad-CAM, using these deterministic gallery IDs, is COMPLETE.
 
-## Phase 10 — Grad-CAM — NEXT
+## Phase 10 — Grad-CAM — COMPLETED
 
-- **Objective:** Visual evidence of where the network attends, and specifically whether
-  attention falls inside the labelled central 32x32 region.
-- **Status: NEXT.** The next analysis step after Phase 9. Not started.
-- **Input:** the four deterministic Phase 9 gallery ID lists (confident/boundary FN and
-  FP). Do not replace them with a manual selection.
-- **Note:** EDA found signal spread across the whole patch, so attention outside the centre
-  would not by itself indicate a defect. Phase 9 centre/border statistics are **not**
-  spatial-attention evidence.
-- **Deliverables:** Grad-CAM overlays for the locked gallery IDs; presentation figures.
+- **Objective:** Descriptive positive-logit localization attribution on preregistered
+  errors and controls of `pretrained_resnet18`. Not attention, segmentation, or causal
+  proof.
+- **Status: COMPLETED.** Canonical 128 samples × 2 layers. Implementation, canonical
+  artifacts, and documentation are included in this Phase 10 record revision. No
+  training. The checkpoint remains git-ignored by policy.
+- **Target:** positive-class raw logit for every sample.
+- **Primary layer:** `layer3[-1].conv2`, 6×6. **Sensitivity:** `layer4[-1].conv2`, 3×3.
+  Layers are not combined.
+- **Samples:** 16 each of confident/boundary FN, FP, TP, TN. 64 error IDs exactly
+  matched the four Phase 9 `rank_gallery` prefixes; 64 TP/TN controls matched the
+  preregistered margin/full-ID stable mergesort. Zero-CAMs were retained.
+- **Replay:** original validation batch window, size 64 for every selected ID. Max logit
+  delta 7.105e-15; max probability delta 5.960e-08.
+- **Primary result (center-mass median [Q1, Q3] among nonzero maps; baseline 1/9 ≈ 0.1111):**
+  confident FN 0.174 [0.119, 0.190]; boundary FN 0.095 [0.024, 0.148]; confident FP 0.045
+  [0.010, 0.153] (1 zero); boundary FP 0.150 [0.084, 0.202]; confident TP 0.037 [0.020,
+  0.104] (1 zero); boundary TP 0.115 [0.034, 0.198] (1 zero); confident TN 0.153 [0.101,
+  0.172]; boundary TN 0.154 [0.083, 0.231]. Center peaks were uncommon.
+- **Conclusion:** On the preregistered layer3 target, Grad-CAM did not reveal a single
+  consistent pattern of positive-logit attribution concentration within the central 32×32
+  region. Group distributions were broad and overlapping, and center peaks were uncommon.
+  This descriptive result is layer-dependent and does not establish spatial reliance.
+- **Sensitivity:** layer4 produced zero-CAMs for 13/16 confident FN and 16/16 confident TN.
+  layer3 and layer4 must not be combined or treated as equivalent.
+- **Presentation figure:** rank-1 of the four error groups only. It does not contain TP/TN
+  controls. The four error-group gallery PNGs are primary `layer3[-1].conv2` overlays
+  only; no layer4 galleries were generated.
+- **Scope:** same validation split used for model selection. No patient/slide metadata.
+  Not independent cross-slide evidence. Kaggle test unused.
+- **Deliverables:** `src/gradcam.py`, `scripts/generate_gradcam.py`,
+  `scripts/verify_gradcam.py`; metrics CSV and summary JSON; four primary-layer3 error
+  galleries (no layer4 galleries);
+  `outputs/figures/pretrained_resnet18_gradcam_presentation_rank1.png`. Full record:
+  `docs/EXPERIMENT_LOG.md` Experiment 6.
 
 ## Phase 11 — Standalone inference (`src/predict.py`) — FUTURE
 

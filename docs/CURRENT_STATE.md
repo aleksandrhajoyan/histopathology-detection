@@ -21,6 +21,10 @@ re-deriving context. Every number here is measured or read directly from code an
   hash of the commit that introduces it; run `git log -1 --oneline` for its SHA. The
   predictions CSV, error-summary JSON, and 11 error-analysis figures are tracked in that
   commit. The checkpoint remains git-ignored.
+- **Phase 10 implementation, canonical Grad-CAM, and documentation:** included in this
+  Phase 10 record revision. A file cannot record the hash of the commit that introduces
+  it; run `git log -1 --oneline` for its SHA. The checkpoint remains git-ignored by
+  policy. Canonical Grad-CAM artifacts are listed in section 4e.
 - **Phase 3 implementation commit:** `934afcd2819faaa37a33ba9a564fe010755b7520`
   (`934afcd`) `Phase 3: Add converged baseline training controls`
 - **Phase 3 results and documentation:** `d66e2f50bbdf13fdfd9dba7d945a589cc359e16f`
@@ -103,8 +107,9 @@ The committed baseline is intact: `baseline_cnn_best.pt` still hashes to
 **Phase 4 is COMPLETE and committed.** **Phase 5 is COMPLETE.** The project reference is
 now **0.9971155347841053** (`pretrained_resnet18`, epoch 27).
 
-**Phase 9 — Error analysis is COMPLETE and committed.** Phase 10 Grad-CAM is **NEXT**.
-Phase 8 threshold tuning remains **FUTURE**. Phase 9 was executed before Phase 8 on purpose.
+**Phase 9 — Error analysis is COMPLETE and committed.** **Phase 10 Grad-CAM is COMPLETE.**
+Phase 8 threshold tuning remains **FUTURE**. Phase 9 was executed before Phase 8 on
+purpose. Threshold work is not approved.
 
 **Phase 3 — Converged Baseline. Status: COMPLETE and committed.**
 
@@ -163,6 +168,28 @@ superseded it.
 | Second `--force` rerun | **COMPLETE** — predictions CSV and error-summary JSON byte-identical |
 | Canonical result | **YES** — descriptive analysis of epoch 27 on the model-selection split |
 | Commit | **DONE** — `1502df0` (implementation) and this revision, subject `Phase 9: Record pretrained ResNet18 error analysis` |
+
+**Phase 10 — Grad-CAM. Status: COMPLETE.**
+
+| Stage | Status |
+|---|---|
+| Protocol locked | **COMPLETE** |
+| `src/gradcam.py` + `scripts/generate_gradcam.py` + `scripts/verify_gradcam.py` | **COMPLETE** |
+| Verification | **COMPLETE** — `scripts/verify_gradcam.py` exit 0 (synthetic CAM, hooks, offline rebuild, 64 Phase 9 error IDs + 64 TP/TN controls, two byte-identical smokes) |
+| Canonical 128 × 2 run | **COMPLETE** — exit 0, 256 rows, batch size 64 |
+| Canonical result | **YES** — descriptive attribution on the model-selection split |
+| Documentation | **COMPLETE** — included in this Phase 10 record revision |
+| Commit | **this revision** |
+
+Verification precedes canonical generation:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\verify_gradcam.py
+.\.venv\Scripts\python.exe scripts\generate_gradcam.py --mode canonical
+```
+
+Observed wall-clock runtime reported for the canonical run: 25.6 s; runtime is not
+serialized in the canonical summary.
 
 ## 3. Current best result
 
@@ -224,9 +251,9 @@ artifact, scheduler state present (`T_max=30`, `eta_min=1e-05`, `last_epoch=29`)
 | Path | Content | Git |
 |---|---|---|
 | `outputs/checkpoints/pretrained_resnet18_best.pt` | best-ROC-AUC weights, 134,264,305 bytes, SHA-256 `f388fdec7cfea69c05fd30b24b2164edb1a9d16cce1302776c3285a50f052dcf` | ignored by policy |
-| `outputs/metrics/pretrained_resnet18_history.csv` | 30 rows x 16 columns, SHA-256 `8d04d65e978fcb7e5ae2074c00b22ce44fe05d765155f851a1fde7ef0fca19e1` | to be committed |
-| `outputs/metrics/pretrained_resnet18_summary.json` | SHA-256 `a5eda5909440d64edfd0f54c283d4a20f9d8ccc1c0f251142ea91bac4e643839` | to be committed |
-| `outputs/metrics/pretrained_resnet18_evaluation.json` | canonical deterministic metrics, SHA-256 `2bc97976f852dd719b7ed3236e968951bb8c73d42bb69ddfef30adecf9429579` | to be committed |
+| `outputs/metrics/pretrained_resnet18_history.csv` | 30 rows x 16 columns, SHA-256 `8d04d65e978fcb7e5ae2074c00b22ce44fe05d765155f851a1fde7ef0fca19e1` | committed |
+| `outputs/metrics/pretrained_resnet18_summary.json` | SHA-256 `a5eda5909440d64edfd0f54c283d4a20f9d8ccc1c0f251142ea91bac4e643839` | committed |
+| `outputs/metrics/pretrained_resnet18_evaluation.json` | canonical deterministic metrics, SHA-256 `2bc97976f852dd719b7ed3236e968951bb8c73d42bb69ddfef30adecf9429579` | committed |
 
 Checkpoint verification (measured): loads with `weights_only=True` and `strict=True`,
 0 missing and 0 unexpected keys, **11,177,025** trainable parameters, all weights finite,
@@ -271,11 +298,58 @@ samples/errors. Most errors were not immediately adjacent to threshold 0.5. Larg
 threshold movements are Phase 8 and remain untested.
 
 Centre/border: FN vs TP and FP vs TN centre-minus-border distributions overlap and both
-cross zero. Coarse summaries provide no clear separable signature. Do not infer where the
-network attends (Phase 10).
+cross zero. Coarse summaries provide no clear separable signature. Those summaries are
+not localization attribution. Phase 10 Grad-CAM is the attribution analysis.
 
 Galleries: four deterministic ranked prefixes (confident FN/FP, boundary FN/FP). No
 manual selection. No TP/TN “representative” gallery.
+
+## 4e. Phase 10 Grad-CAM artifacts
+
+Descriptive positive-logit Grad-CAM of the **same validation split used to select epoch
+27**. Not independent confirmation. Not cross-slide evidence. Not attention, segmentation,
+or spatial reliance. Threshold remains 0.5, untuned. No checkpoint was modified.
+
+Canonical workflow (verification precedes generation):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\verify_gradcam.py
+.\.venv\Scripts\python.exe scripts\generate_gradcam.py --mode canonical
+```
+
+Observed wall-clock runtime reported for the canonical run: 25.6 s; runtime is not
+serialized in the canonical summary. 128 samples × 2 layers = 256 rows. All replay
+windows batch size 64. Max logit delta **7.105e-15**; max probability delta
+**5.960e-08**.
+
+| Path | Content | Git |
+|---|---|---|
+| `outputs/metrics/pretrained_resnet18_gradcam_metrics.csv` | 256 sample×layer rows; SHA-256 `8b05f5a42a3980e436c476d4297fc9c19408036aaf5caf544f2a02a1fc30bbaa` | this revision |
+| `outputs/metrics/pretrained_resnet18_gradcam_summary.json` | provenance, ordered IDs, group summaries; SHA-256 `4a2cca439000a3a9c71810eb3d32e972f6b057bf0a65720601f07280554ecd45` | this revision |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fn_confident.png` | primary layer3 gallery; SHA-256 `28e41626eafede395988c02d214a56a9848aaeb7873370ec00e907cdcd349ecd` | this revision |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fn_boundary.png` | primary layer3 gallery; SHA-256 `3f11857ccc39a1d43039dd60cb483ad28560df04ca3bfbda01984a8e0353c6a5` | this revision |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fp_confident.png` | primary layer3 gallery; SHA-256 `81bf7c0ce3532d9ef80e854bd3a656704bd1d4644e3725fe51e419598018b5e7` | this revision |
+| `outputs/figures/pretrained_resnet18_gradcam_gallery_fp_boundary.png` | primary layer3 gallery; SHA-256 `8767f0481a9567dcb1b60e23e2adf2852e891de9d38fbba041c6aa8b525f6227` | this revision |
+| `outputs/figures/pretrained_resnet18_gradcam_presentation_rank1.png` | rank-1 of four error groups only; SHA-256 `0af815b05f56875f36a18f09873a38d95d58cea59614d6bdcbd53303eaa7c2bf` | this revision |
+
+The four gallery figures are primary `layer3[-1].conv2` overlays only. No layer4 gallery
+figures were generated.
+
+The presentation figure contains only confident FN, boundary FN, confident FP, and
+boundary FP at rank 1. It does **not** contain TP/TN controls. The primary-layer
+`tp_confident` rank-1 zero-CAM is in the metrics CSV only.
+
+**Primary layer3 conclusion:** On the preregistered layer3 target, Grad-CAM did not
+reveal a single consistent pattern of positive-logit attribution concentration within the
+central 32×32 region. Group distributions were broad and overlapping, and center peaks
+were uncommon. This descriptive result is layer-dependent and does not establish spatial
+reliance.
+
+**Sensitivity:** layer4 zero-CAMs for 13/16 confident FN and 16/16 confident TN. layer3
+and layer4 must not be combined.
+
+Code: `src/gradcam.py`, `scripts/generate_gradcam.py`, `scripts/verify_gradcam.py`.
+Full table: `docs/EXPERIMENT_LOG.md` Experiment 6.
 
 ## 5. Protocol that produced the current best result
 
@@ -397,19 +471,19 @@ are not attributed to normalisation.
 Phase 5 is complete. New project reference: **0.9971155347841053**. This is a
 **system-level** improvement, not an isolated pretraining or architecture effect.
 
-**Phase 9 is COMPLETE.** Descriptive error analysis of epoch 27 on the model-selection
-split. It is not independent confirmation, not cross-slide evidence, not a significance
-test, not threshold tuning, and not proof of shortcut learning or spatial reliance.
+**Phase 9 is COMPLETE and committed.** Descriptive error analysis of epoch 27 on the
+model-selection split.
 
-**Locked order. No new training experiments.**
+**Phase 10 is COMPLETE.** Implementation, canonical artifacts, and documentation are
+included in this Phase 10 record revision. Descriptive Grad-CAM of 128 preregistered
+samples. No next project phase is assigned.
 
-1. Grad-CAM (Phase 10) — **NEXT.** Use the deterministic Phase 9 gallery IDs. Do not
-   infer attention from Phase 9 centre/border statistics.
-2. Threshold tuning (Phase 8) only after a clinical objective / error-cost is chosen.
-   Phase 9 was executed first on purpose. Most errors were not immediately adjacent to
-   0.5; that does not mean threshold movement cannot help.
-3. **ResNet34 is deferred.** Extra depth is currently less informative than spatial
-   analysis of the ResNet18 system.
+**Locked order. No new training experiments. Threshold tuning is not approved.**
+
+1. Threshold tuning (Phase 8) remains **FUTURE** until a clinical objective / error-cost
+   is chosen. It is not approved.
+2. **ResNet34 is deferred.** Extra depth is currently less informative than the completed
+   spatial attribution analysis of the ResNet18 system.
 
 No training may start without approval. The Kaggle test set remains unused.
 
@@ -595,6 +669,12 @@ evaluation JSON.
   cause identification.
 - **Validation performance is not Kaggle test performance.** The test set has never been
   touched.
+- **Grad-CAM does not establish spatial reliance.** On the preregistered layer3 target,
+  group center-mass distributions were broad and overlapping, and center peaks were
+  uncommon. layer4 differed (13/16 confident FN and 16/16 confident TN were zero-CAM).
+  The analysis used the model-selection split. Overlays are bilinear upsamples from 6×6
+  or 3×3, not pixel-precise maps. Attribution outside the centre is not automatically a
+  defect: the full patch contains contextual class signal.
 
 ## 11. Known open items (non-blocking)
 

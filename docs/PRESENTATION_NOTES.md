@@ -21,7 +21,7 @@ histopathology image patches taken from digital pathology whole-slide images.
 **Label definition, stated precisely.** A patch is labelled 1 when metastatic tissue is
 present **in its central 32x32 region**. The surrounding pixels are context and are not
 themselves labelled. This detail matters twice later: once in preprocessing (why the patch
-is not cropped to 32x32) and once in the Grad-CAM discussion.
+is not cropped to 32x32) and once in the Grad-CAM discussion of the labelled centre.
 
 **Medical motivation.**
 - Detecting lymph-node metastasis is part of cancer staging, and staging drives treatment
@@ -429,8 +429,8 @@ reliance. Threshold remains **0.5, untuned**.
   positives have `pixel_std < 20`; 12/21 were FN (rate 0.5714 vs ≈ 0.02168 among the
   other positives). n=21 is very small. Descriptive follow-up, not a cause.
 - **Coarse centre/border statistics did not separate errors.** FN vs TP and FP vs TN
-  centre-minus-border distributions overlap and both cross zero. Do not infer where the
-  network attends — that is Phase 10 Grad-CAM.
+  centre-minus-border distributions overlap and both cross zero. Coarse summaries are
+  not localization attribution. Grad-CAM is the next slide.
 
 **Figures on this slide (two, not eleven):**
 1. `outputs/figures/pretrained_resnet18_error_pixel_std_by_label.png` — within-group
@@ -448,10 +448,38 @@ reliance. Threshold remains **0.5, untuned**.
 
 ---
 
-## Slide 9 — Conclusions
+## Slide 9 — Grad-CAM
 
-**Status: training results and descriptive error analysis are measured. The operating
-point and Grad-CAM still wait.**
+**Status: measured.** Positive-logit Grad-CAM on 128 preregistered samples of the
+selected `pretrained_resnet18`. Same validation split as model selection. Not
+independent confirmation, not cross-slide evidence, not attention, not a causal
+explanation.
+
+**One figure:** `outputs/figures/pretrained_resnet18_gradcam_presentation_rank1.png`
+— rank-1 of the four locked **error** groups only: confident FN, boundary FN,
+confident FP, boundary FP. Original patch beside overlay. **No TP/TN control is on
+this slide.**
+
+**One quantitative sentence (layer3, centre = 11.1% of area):**
+On the preregistered layer3 target, Grad-CAM did not reveal a single consistent
+pattern of positive-logit attribution concentration within the central 32×32.
+Group distributions were broad and overlapping, and centre peaks were uncommon.
+This does not establish spatial reliance.
+
+**Say out loud, not as a caption:** the primary map is bilinear from 6×6 to 96×96,
+so it is not pixel-precise. layer4 (3×3) differed — 13/16 confident FN and 16/16
+confident TN were zero-CAM — and must not be mixed with the layer3 result.
+Attribution outside the centre is not automatically a defect: class signal exists
+across the full patch.
+
+Keep this slide short (~45–60 s) so Slide 10 still fits the 10-minute total.
+
+---
+
+## Slide 10 — Conclusions
+
+**Status: training results, descriptive error analysis, and Grad-CAM are measured.
+The operating point still waits for a clinical error-cost (Phase 8; not approved).**
 
 Established by measurement:
 - **A 93,601-parameter CNN trained from scratch reaches validation ROC-AUC 0.987654** on
@@ -471,10 +499,13 @@ Established by measurement:
 - **On that selected system, 398 FN and 484 FP remain at untuned 0.5.** Rare low-texture
   positives were disproportionately difficult (12/21 FN). Coarse centre/border summaries
   did not separate errors. This is the model-selection split, not a new test.
+- **Grad-CAM on layer3 did not show a single consistent centre-concentration pattern.**
+  Distributions overlapped; centre peaks were uncommon. That is descriptive localization
+  attribution, not spatial reliance.
 
 Still to fill in:
-- Grad-CAM on the deterministic Phase 9 gallery IDs (Phase 10, next).
-- The chosen operating point and its clinical rationale (Phase 8; waits for an error-cost).
+- The chosen operating point and its clinical rationale (Phase 8; waits for an error-cost;
+  not approved).
 - Whether additional depth (ResNet34) is worth it.
 - What would be done next with more compute.
 
@@ -485,8 +516,9 @@ Still to fill in:
   in this talk is validation performance.
 - Three variables moved together in the converged run, so no single-component causal claim
   is available.
-- The best epoch was the final epoch, so no hard performance ceiling has been demonstrated
-  for this architecture.
+- The converged BaselineCNN's best epoch was the final epoch (30 of 30), so no hard
+  performance ceiling has been demonstrated for that architecture. The selected ResNet18
+  checkpoint is epoch 27 of 30.
 - Dataset-specific vs ImageNet normalisation on this from-scratch protocol: delta −4.50e-5,
   inside the preregistered ±0.0010 band. ImageNet retained. Not equivalence; training-run
   variance unknown; does not decide pretrained-ResNet preprocessing.
@@ -579,14 +611,22 @@ Likely questions and the measured answers:
 - **"Should you just move the 0.5 threshold?"** Most errors were not immediately adjacent
   to 0.5. Larger movements are Phase 8, need a clinical error-cost, and remain untested.
   Do not claim they cannot help.
-- **"Where does the network look?"** Unknown. Centre/border intensity summaries overlap.
-  That question is Phase 10 Grad-CAM on the locked gallery IDs.
-- **"Are your numbers reproducible?"** Reported metrics are re-computed from the saved
-  checkpoint under deterministic cuDNN and were verified byte-identical across repeated
-  processes: **three** for the baseline's evaluation, **two** for the converged
-  baseline's. Do not imply both were checked the same number of times. Training keeps the
-  cuDNN autotuner on for speed, so a retrain is not bitwise identical; the measured impact
-  is 3e-6 ROC-AUC.
+- **"Where is the Grad-CAM mass?"** On layer3 there was no single consistent
+  concentration in the central 32×32. Group distributions overlapped; centre peaks were
+  uncommon. That is not spatial reliance and not “where the model looks.” layer4 is a
+  different, coarser map (many zero-CAMs on confident FN and all confident TN) and must
+  not be mixed with layer3. The presentation figure is rank-1 errors only; TP/TN
+  controls are in the metrics table, not on that slide.
+- **"Are your numbers reproducible?"** Reported classification metrics are re-computed
+  from the saved checkpoint under deterministic cuDNN. Evaluation JSONs were
+  byte-identical across repeated processes: **three** for the from-scratch baseline,
+  **two** for the converged baseline, **two** for pretrained ResNet18. Grad-CAM uses the
+  same `deterministic_cudnn()` helper. Two independent noncanonical smoke generations
+  produced byte-identical CSV, JSON, and PNG files and equal CAM hashes. Canonical
+  Grad-CAM artifacts are pinned by SHA-256 in Experiment 6. That does **not** mean the
+  canonical 128×2 Grad-CAM run was repeated twice. Training keeps the cuDNN autotuner on
+  for speed, so a retrain is not bitwise identical; the measured evaluation impact is
+  3e-6 ROC-AUC.
 - **"Why 96x96 and not 224x224?"** No measured reason to upscale, and it costs about 5.4x
   the compute per image. EDA showed signal across the whole native patch.
 - **"Why did you keep ImageNet normalisation when the dataset statistics differ?"** They
