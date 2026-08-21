@@ -38,6 +38,9 @@ numbering.
   - Centre and border statistics are similar within each class, so signal is not confined
     to the labelled central 32x32 region.
   - Dataset channel means ~ R 0.7025, G 0.5463, B 0.6965 — far from ImageNet statistics.
+    Scope: all 220,025 images in `train/`, one mean per image, **no per-channel std**. The
+    authoritative statistics used by Phase 4 are a different, train-split-only
+    measurement; see Phase 4 for the exact values.
 
 ## Phase 2 — Data pipeline, baseline CNN, and infrastructure — COMPLETED
 
@@ -192,20 +195,113 @@ Neither is part of Phase 3, and neither may be described using Phase 3's numbers
 
 ---
 
-## Phase 4 — Dataset-specific normalisation experiment — FUTURE
+## Phase 4 — Dataset-specific normalisation experiment — READY
 
+**Implemented and verified. NOT RUN. No Phase 4 performance result exists anywhere in this
+repository, and none may be quoted, estimated, or predicted until the run happens.**
+
+- **Tag:** `dataset_normalized_baseline_cnn`.
 - **Objective:** Test whether normalising with the dataset's own channel statistics beats
-  ImageNet statistics for a from-scratch model. EDA measured dataset channel means at
-  approximately R 0.7025, G 0.5463, B 0.6965, far from ImageNet's 0.485/0.456/0.406. Every
-  result so far used ImageNet statistics, which is an untested confound.
-- **Design:** one variable moves — `data.normalization` — against the Phase 3 protocol.
-  `src/transforms.py` already resolves presets through `resolve_normalization`, so this
-  needs a preset, not a pipeline change.
-- **Open question:** whether to run it before transfer learning (it would clarify the
-  from-scratch story) or after (ImageNet statistics are the natural choice for pretrained
-  backbones, so the two phases may want different answers).
-- **Deliverables:** one checkpoint, metrics, and a comparison against the converged
-  baseline (**ROC-AUC 0.9876535381681399**) under an otherwise identical protocol.
+  ImageNet statistics for a model trained from scratch. Every result so far used ImageNet
+  values, chosen to match the pretraining distribution of a backbone that has not been
+  trained yet, so on a from-scratch network they are an untested confound.
+
+### Measured input (COMPLETE)
+
+Per-channel statistics over the **fixed training split only** — 176,020 images,
+1,622,200,320 pixels per channel, on the `/255` scale:
+
+| Channel | Mean | Std (population, `ddof=0`) |
+|---|---|---|
+| R | 0.7024460239166962 | 0.2388996638676132 |
+| G | 0.5461419992598114 | 0.28211615740727636 |
+| B | 0.696436132758011 | 0.216240679534569 |
+
+- **Artifact:** `data/train_normalization_stats.json`, 2,679 bytes, SHA-256
+  `dafd2c1a…3f061008`, now committed rather than ignored.
+- **Leakage control:** the ID list came from `data/train_split.csv` alone;
+  `data/val_split.csv` was never opened; the Kaggle `test/` directory was never touched;
+  labels took no part. The frozen statistics are then applied to both the train and the
+  validation transform, which is correct — the estimator saw no held-out pixel.
+- **Reproducibility:** exact `uint64` accumulation plus rational arithmetic, so the result
+  is independent of chunk size and worker count. Two full scans with different worker and
+  chunk settings produced **byte-identical** JSON.
+- These are **not** the Phase 1 EDA figures (~0.7025 / 0.5463 / 0.6965 over all 220,025
+  images in `train/`, with no per-channel std). The table above is the authoritative
+  measurement; the EDA numbers described a different image set.
+
+### Locked protocol — one variable
+
+`data.normalization`: `imagenet` → `histopathology_train`. `experiment.name` also changes,
+because it names the artifacts; it is metadata, not a scientific variable. **Everything
+else is byte-for-byte the Phase 3 protocol**, confirmed by a key-by-key diff of
+`configs/config.yaml` against `d66e2f5`: 2 values changed, 35 identical, 0 keys added or
+removed.
+
+- `BaselineCNN`, 93,601 trainable parameters; native 96x96 RGB
+- Split 176,020 / 44,005, stratified, seed 42
+- D4 train augmentation (hflip 0.5, vflip 0.5, rot90); deterministic validation transform
+- AdamW, peak LR 1e-3, weight decay 1e-4, batch size 64, seed 42
+- `BCEWithLogitsLoss`; no class weighting; no pretrained weights
+- `CosineAnnealingLR`, `T_max=30`, `eta_min=1e-5`, stepped once per epoch after validation
+- Early stopping patience 7 on validation ROC-AUC; maximum 30 epochs
+- Threshold 0.5, untuned, for reporting only; selection metric validation ROC-AUC
+
+### Preregistered decision rule
+
+**Reference:** `converged_baseline_cnn`, canonical deterministic validation ROC-AUC
+**0.9876535381681399**. `delta` is the Phase 4 deterministic validation ROC-AUC minus that
+number.
+
+| Outcome | Condition | Decision |
+|---|---|---|
+| Practical improvement | `delta >= +0.0010`, i.e. ROC-AUC >= 0.9886535381681399 | Adopt `histopathology_train` for future from-scratch runs |
+| No practically meaningful difference | `abs(delta) < 0.0010` | Retain ImageNet normalisation as the incumbent, for project continuity |
+| Practical degradation | `delta <= -0.0010` | Reject; ImageNet normalisation stands |
+
+**The continuous delta is reported in every case**, whichever band it falls in. The bands
+decide what is *done*; they never replace the measurement.
+
+What this rule is and is not:
+
+- It is a **practical decision threshold, not a significance test.** No p-value, no
+  confidence interval, and no equivalence bound is produced or implied.
+- Deterministic evaluation jitter is about **3e-6** ROC-AUC (measured in Experiment 1 and
+  reproduced at 3.9e-6 in Experiment 2), roughly 300x smaller than the 0.0010 band. So the
+  band is not at risk from evaluation noise.
+- **Training-run variance has not been estimated.** No seed replication has ever been run
+  in this project, so how much of any observed delta is run-to-run variation is unknown.
+- **One seed cannot establish statistical equivalence**, and cannot establish a
+  population-level causal effect. A middle-band result means "no practically meaningful
+  difference was detected under this protocol at this seed", never "the two are the same".
+- The experiment tests **normalisation only, under this fixed protocol**, at this
+  architecture, resolution, schedule, and split.
+- The result **will not automatically determine preprocessing for ImageNet-pretrained
+  ResNet models.** A pretrained encoder has its own reason to want the distribution it was
+  trained on, so Phase 5 must decide separately. The two phases may legitimately want
+  different answers.
+
+No prediction of the outcome is recorded. Dataset-specific normalisation is **not** assumed
+to help.
+
+### Implementation status
+
+| Item | Status |
+|---|---|
+| `src/normalization_stats.py`, exact accumulator | implemented |
+| `scripts/compute_normalization_stats.py`, train-only scan | implemented; canonical scan **done** |
+| `data/train_normalization_stats.json` | measured, independently reproduced, now versioned |
+| `histopathology_train` preset in `src/transforms.py` | implemented |
+| `configs/config.yaml` | configured: name + normalisation only |
+| `scripts/verify_normalization_stats.py` | **92 checks, 92 passed, exit 0** |
+| `scripts/verify_data_pipeline.py` | **21 passed, 0 failed, 0 skipped**, exit 0 |
+| Subset smoke test | **COMPLETE** — exit 0, 3 epochs, 868 MiB, clean stderr, artifacts deleted |
+| Training run | **NOT RUN** — needs explicit approval |
+| Deterministic evaluation | **NOT RUN** |
+
+- **Deliverables when it runs:** one checkpoint, `dataset_normalized_baseline_cnn_*`
+  history / summary / evaluation artifacts, and a comparison against **0.9876535381681399**
+  under an otherwise identical protocol, categorised by the bands above.
 
 ## Phase 5 — Transfer learning: ResNet18 — FUTURE
 
@@ -214,6 +310,10 @@ Neither is part of Phase 3, and neither may be described using Phase 3's numbers
 - **Open questions to resolve first:** input resolution (native 96x96 vs upscaling, which
   costs roughly 5.4x compute per image at 224x224); normalisation (ImageNet vs measured
   dataset statistics); freeze-then-finetune vs full finetuning.
+- **Normalisation is a separate decision here.** Phase 4's result applies to from-scratch
+  training and does **not** transfer automatically: a pretrained encoder has its own reason
+  to want the distribution it was trained on. Whatever Phase 4 measures, this phase decides
+  again, and the choice must be declared rather than inherited.
 - **Constraint:** 7.96 GiB VRAM and 16 GB RAM. Batch size may need reducing.
 - **Deliverables:** checkpoint, metrics, and a comparison table against the converged
   baseline (**ROC-AUC 0.9876535381681399**) under the same convergence protocol. That

@@ -7,6 +7,12 @@ data/*
 # Raw-data fingerprint (hashes and file counts) that verify_data_pipeline.py checks
 # against. Useless unless a fresh clone has it.
 !data/dataset_manifest.json
+# Measured train-only channel statistics: 2 KB, and an INPUT to a controlled experiment
+# rather than a cache. The normalisation preset must be reproducible from the repository
+# alone, and reproducing this file costs a full scan of 176,020 images, so unlike the split
+# CSVs it is not cheaply regenerable. Versioning it is also what makes the leakage claim
+# auditable: the artifact records which ids were scanned and the hash of the id list.
+!data/train_normalization_stats.json
 train/
 test/
 train_labels.csv

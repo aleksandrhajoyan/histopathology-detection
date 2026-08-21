@@ -1,0 +1,70 @@
+{
+  "artifact": "train_normalization_stats",
+  "partial": false,
+  "scope": "Fixed TRAINING split only. Validation images and Kaggle test images take no part in this estimate; labels are not used.",
+  "intended_use": "Applied to both the train and validation transforms in a later experiment. Fitting on train only and applying to both is the point of the split.",
+  "image_count": 176020,
+  "requested_image_count": 176020,
+  "height": 96,
+  "width": 96,
+  "channels": 3,
+  "pixels_per_channel": 1622200320,
+  "channel_order": [
+    "R",
+    "G",
+    "B"
+  ],
+  "scaling": {
+    "convention": "value / 255",
+    "divisor": 255,
+    "matches": "src.transforms.ToTensor"
+  },
+  "std_definition": "population standard deviation, ddof=0",
+  "mean": [
+    0.7024460239166962,
+    0.5461419992598114,
+    0.696436132758011
+  ],
+  "std": [
+    0.2388996638676132,
+    0.28211615740727636,
+    0.216240679534569
+  ],
+  "variance": [
+    0.05707304939605856,
+    0.07958952627024712,
+    0.04676003148557216
+  ],
+  "raw_channel_sums": [
+    290574582019,
+    225917690121,
+    288088523942
+  ],
+  "raw_channel_squared_sums": [
+    58069074079141,
+    39858088260315,
+    56094405990056
+  ],
+  "algorithm": "Read ids from data/train_split.csv; sort ascending; decode each <id>.tif to a 96x96x3 uint8 array, requiring PIL mode 'RGB'; accumulate exact per-channel uint64 sums and squared sums, widening to uint64 before squaring; derive mean = sum / (N * 255) and variance = sumsq / (N * 255^2) - mean^2 in exact rational arithmetic, then convert once to float. Integer accumulation is associative, so the result is independent of chunk size, worker count, and arrival order.",
+  "traversal": "ids sorted ascending; deterministic and independent of directory order",
+  "provenance": {
+    "id_source_file": "train_split.csv",
+    "id_source_sha256": "2a41344c719d6593602a0527a0a6d669becd7b7a71edd96e0e306e7689ac7553",
+    "split_metadata_file": "split_metadata.json",
+    "split_metadata_sha256": "97ff6ea21415f3e18e09b5dc9e262849fee362e96b3ec751d9db61b50dc00ef5",
+    "split_seed": 42,
+    "split_validation_fraction": 0.2,
+    "split_train_samples": 176020,
+    "split_validation_samples": 44005,
+    "split_source_file": "train_labels.csv",
+    "split_source_sha256": "25d2b938a298e274280e1cc07ab11683df9fb9ad2dfe8ad6deceb3123b3748a4",
+    "dataset_manifest_file": "dataset_manifest.json",
+    "train_labels_sha256": "25d2b938a298e274280e1cc07ab11683df9fb9ad2dfe8ad6deceb3123b3748a4",
+    "train_dir_file_count": 220025
+  },
+  "versions": {
+    "python": "3.12.10",
+    "numpy": "2.5.2",
+    "pillow": "12.3.0"
+  }
+}

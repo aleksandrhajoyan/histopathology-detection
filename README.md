@@ -56,9 +56,29 @@ upscaled to 224x224 — because the EDA found class signal spread across the who
 - **Validation:** scale to [0,1], normalise. Deterministic, so a metric is a property of
   the model alone.
 
-Normalisation currently uses ImageNet statistics, chosen when pretrained backbones were
-planned. The dataset's own channel means (~0.70 / 0.55 / 0.70) differ substantially, so
-this choice is a pending experiment rather than a settled one.
+### Normalisation
+
+Every result reported below used **ImageNet** statistics, chosen when pretrained backbones
+were planned so that from-scratch and pretrained runs would see identical preprocessing.
+
+This dataset's own statistics have now been measured, over the **176,020 training images
+only** (1,622,200,320 pixels per channel, `/255` scale):
+
+| Channel | Mean | Std (population, `ddof=0`) |
+|---|---|---|
+| R | 0.702446 | 0.238900 |
+| G | 0.546142 | 0.282116 |
+| B | 0.696436 | 0.216241 |
+
+They are recorded to full precision in `data/train_normalization_stats.json`, which is
+committed. Validation images and the Kaggle test set took no part in the estimate: the ID
+list came from the training split alone, and the frozen result is then applied to both the
+train and the validation transform — the estimator never saw a held-out pixel.
+
+Whether these beat ImageNet statistics for a from-scratch model is an implemented,
+verified, **and not yet executed** experiment (`dataset_normalized_baseline_cnn`). No
+result exists, and none is predicted. The protocol and its preregistered decision rule are
+in `docs/ROADMAP.md`.
 
 ## Baseline model
 
@@ -195,6 +215,7 @@ src/
   split.py               deterministic stratified split
   dataset.py             Dataset and DataLoader construction
   transforms.py          augmentation and normalisation
+  normalization_stats.py exact per-channel mean/std over an explicit set of images
   model.py               BaselineCNN
   metrics.py             ROC-AUC, accuracy, precision, recall, F1, confusion matrix
   trainer.py             train/validate loops and checkpoint I/O
@@ -205,6 +226,8 @@ scripts/
   verify_model.py        model shape/gradient checks and a VRAM probe
   train_baseline.py      train the baseline
   evaluate_baseline.py   evaluate a saved checkpoint on the validation split
+  compute_normalization_stats.py  measure train-only channel statistics
+  verify_normalization_stats.py   92 checks on those statistics and the preset
 notebooks/01_eda.ipynb   exploratory data analysis
 ```
 
@@ -218,8 +241,17 @@ Windows, Python 3.12, with a CUDA 12.8 PyTorch build:
 .\.venv\Scripts\python.exe scripts\make_split.py
 .\.venv\Scripts\python.exe scripts\verify_data_pipeline.py
 .\.venv\Scripts\python.exe scripts\verify_model.py
+.\.venv\Scripts\python.exe scripts\verify_normalization_stats.py
 .\.venv\Scripts\python.exe scripts\train_baseline.py
 .\.venv\Scripts\python.exe scripts\evaluate_baseline.py
+```
+
+`verify_normalization_stats.py` reads no image and needs no GPU; it checks the committed
+statistics artifact and the transform pipeline against it. Re-measuring the statistics is a
+separate, much slower step and refuses to overwrite the existing artifact:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\compute_normalization_stats.py
 ```
 
 `train_baseline.py` trains whichever experiment `configs/config.yaml` currently describes
@@ -235,8 +267,11 @@ Checkpoints are written to `outputs/checkpoints/` and are not committed.
 ## Status
 
 Done: EDA, deterministic split, verified data pipeline, baseline CNN, converged baseline
-CNN (cosine annealing, 30 epochs, early stopping), deterministic evaluation of both.
+CNN (cosine annealing, 30 epochs, early stopping), deterministic evaluation of both, and
+the measured train-only normalisation statistics.
 
-Not yet implemented: ResNet and transfer-learning experiments, normalisation comparison,
-threshold analysis, error analysis, Grad-CAM, standalone `predict.py` inference path,
-Kaggle submission generation.
+Implemented and verified but **not run** — no result exists: the dataset-specific
+normalisation comparison (`dataset_normalized_baseline_cnn`).
+
+Not yet implemented: ResNet and transfer-learning experiments, threshold analysis, error
+analysis, Grad-CAM, standalone `predict.py` inference path, Kaggle submission generation.

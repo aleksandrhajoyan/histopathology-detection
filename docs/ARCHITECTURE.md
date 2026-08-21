@@ -20,6 +20,8 @@ histopathologic-cancer-detection/
 │   ├── README.md                     [committed]
 │   ├── dataset_manifest.json         [committed] hashes + file counts of raw data
 │   ├── split_metadata.json           [committed] split provenance
+│   ├── train_normalization_stats.json[committed] train-only channel mean/std, 2,679 bytes
+│   │                                 sha256 dafd2c1a…3f061008
 │   ├── train_split.csv               [ignored] regenerable from seed
 │   ├── val_split.csv                 [ignored] regenerable from seed
 │   ├── scan_train.csv                [ignored] 52 MB EDA scan cache
@@ -50,7 +52,9 @@ histopathologic-cancer-detection/
 │   ├── verify_model.py
 │   ├── train_baseline.py
 │   ├── evaluate_baseline.py
-│   └── verify_converged_training.py
+│   ├── verify_converged_training.py
+│   ├── compute_normalization_stats.py  Phase 4; measures the train-only statistics
+│   └── verify_normalization_stats.py   Phase 4; verifies them and the preset
 │
 ├── src/                              Importable library, no side effects
 │   ├── __init__.py
@@ -58,6 +62,7 @@ histopathologic-cancer-detection/
 │   ├── split.py
 │   ├── dataset.py
 │   ├── transforms.py
+│   ├── normalization_stats.py        Exact per-channel statistics over a set of images
 │   ├── model.py
 │   ├── metrics.py
 │   ├── trainer.py
@@ -137,7 +142,10 @@ Hand-written tensor transforms; torchvision is installed but not used here, to k
 augmentation set explicit in one file and independent of torchvision API changes.
 
 - Normalisation presets: `imagenet` = (0.485,0.456,0.406)/(0.229,0.224,0.225);
-  `unit` = zeros/ones. `resolve_normalization(name_or_pair)` is the single resolution point.
+  `unit` = zeros/ones; `histopathology_train` = this dataset's measured train-only
+  statistics, section 15. `resolve_normalization(name_or_pair)` is the single resolution
+  point, and an unknown name raises rather than falling back to a default.
+  `DEFAULT_NORMALIZATION` is still `imagenet`.
 - `Compose`, `ToTensor` (fixed /255 divisor), `Normalize`, `RandomHorizontalFlip`,
   `RandomVerticalFlip`, `RandomRotation90`.
 - `build_train_transform(normalization, *, horizontal_flip_p, vertical_flip_p, rotate90)`
@@ -147,6 +155,26 @@ augmentation set explicit in one file and independent of torchvision API changes
 All three augmentations are lossless index permutations generating the dihedral group of
 the square (8 orientations). No interpolation, padding, or cropping; no pixel value
 changes. Resolution stays at native 96x96.
+
+### `src/normalization_stats.py`
+Exact per-channel RGB statistics over an explicit set of images. numpy + PIL only; it does
+not know about the split, the config, or torch.
+
+- `load_rgb_array(path)` — decodes one image, rejecting anything that is not 96x96 RGB
+  uint8. The PIL mode is checked *before* any conversion, because `convert("RGB")` would
+  silently widen a grayscale image into three identical channels.
+- `image_path_for(image_id, image_dir, extension)`.
+- `ChannelStatsAccumulator` — streams uint8 arrays into per-channel `uint64` sums and
+  squared sums. Widening precedes squaring; in uint8 anything above 15 wraps.
+- `ChannelStats` — frozen dataclass carrying `image_count`, geometry, and the raw integers.
+  `mean()`, `variance()`, and `std()` derive from those via `fractions.Fraction` and
+  convert to float exactly once.
+- `ImageFormatError`, `PIXEL_SCALE = 255`, `CHANNEL_ORDER = ("R", "G", "B")`.
+
+Integer accumulation is the design decision. Addition of integers is associative and
+exact, so the result does not depend on chunk size, worker count, or arrival order — which
+is what makes the artifact byte-reproducible. The rational final step removes the
+`E[x²] − E[x]²` cancellation trap.
 
 ### `src/model.py`
 - `ConvBlock` — `Conv2d(3x3, padding=1, bias=False) → BatchNorm2d → ReLU(inplace) →
@@ -211,6 +239,8 @@ Not implemented.
 | `train_baseline.py` | The single training entry point, driven by config. Despite the name it is generic. | 0 / 1 |
 | `evaluate_baseline.py` | Evaluates a saved checkpoint on the validation split under deterministic cuDNN. Trains nothing. | 0 |
 | `verify_converged_training.py` | Smoke test for the scheduler, early stopping, and extended checkpoint. Cleans up its own artifacts unless `--keep`. | 0 / 1 |
+| `compute_normalization_stats.py` | Measures per-channel mean/std over the fixed training split only and writes `data/train_normalization_stats.json`. Refuses to overwrite without `--force`; `--limit` is debug-only and may not write the canonical path. | 0 / 1 |
+| `verify_normalization_stats.py` | 92 checks: accumulator arithmetic on synthetic pixels, the committed artifact re-derived from its raw integers, preset-to-artifact equality, the incumbent presets, transform ordering, and the D4 policy. Reads no image, builds no model, touches no GPU. | 0 / 1 |
 
 ## 4. Configuration flow
 
@@ -254,7 +284,9 @@ Tensor [3,96,96] in [0,1]
    │  train only: RandomHorizontalFlip(0.5) -> RandomVerticalFlip(0.5) -> RandomRotation90
    ▼
 Tensor [3,96,96]  (lossless permutation; shape and pixel-sum preserved)
-   │  Normalize((0.485,0.456,0.406),(0.229,0.224,0.225))
+   │  Normalize(mean, std) from the preset named by data.normalization
+   │  Experiments 1 and 2 ran "imagenet"; the config currently selects
+   │  "histopathology_train" for the unrun Phase 4. Section 15.
    ▼
 Tensor [3,96,96] normalised     +    label Tensor [1] float32
    │  DataLoader collate (batch_size 64, num_workers 4)
@@ -393,6 +425,7 @@ utils.py        (no internal deps)
    ├── dataset.py   -> utils (IMAGE_EXTENSION)
    ├── split.py     (numpy/pandas only)
    ├── transforms.py(numpy/torch/PIL only)
+   ├── normalization_stats.py -> utils (IMAGE_SIZE, IMAGE_CHANNELS, IMAGE_EXTENSION)
    ├── model.py     (torch only)
    ├── metrics.py   (sklearn only)
    └── trainer.py   (torch/numpy only)
@@ -406,6 +439,8 @@ scripts/verify_model.py              -> model, utils
 scripts/verify_converged_training.py -> model, trainer, utils (+ subprocess to
                                         train_baseline.py)
 scripts/make_split.py                -> split, utils
+scripts/compute_normalization_stats.py -> normalization_stats, split, utils
+scripts/verify_normalization_stats.py  -> normalization_stats, transforms, utils
 ```
 
 No module in `src/` imports from `scripts/`. No circular dependencies.
@@ -764,3 +799,63 @@ Every value in the payload is a tensor or a plain Python type — no custom clas
 Both constraints are project rules, not conveniences, and they are actively tested: the
 smoke test asserts a full round trip, and the baseline checkpoint reloads with 0 missing
 and 0 unexpected keys at 93,601 parameters.
+
+## 15. Normalisation statistics
+
+The input to Phase 4. Measured, versioned, and verified; **no model has been trained on
+them.**
+
+### Measured values
+
+Per-channel statistics on the `/255` scale, directly usable as `Normalize` arguments:
+
+| Channel | Mean | Std (population, `ddof=0`) |
+|---|---|---|
+| R | 0.7024460239166962 | 0.2388996638676132 |
+| G | 0.5461419992598114 | 0.28211615740727636 |
+| B | 0.696436132758011 | 0.216240679534569 |
+
+Scope: the **fixed training split only** — 176,020 images, 1,622,200,320 pixels per
+channel. Recorded in `data/train_normalization_stats.json` (2,679 bytes, SHA-256
+`dafd2c1a…3f061008`) and transcribed into `src/transforms.py` as
+`HISTOPATHOLOGY_TRAIN_MEAN` / `HISTOPATHOLOGY_TRAIN_STD`, exposed as the preset
+`histopathology_train`.
+
+These are not the EDA figures. Phase 1 reported approximately R 0.7025, G 0.5463, B 0.6965
+over all 220,025 images in `train/` and computed no per-channel standard deviation at all.
+The numbers above are a different, narrower measurement and are the authoritative ones.
+
+### Leakage control
+
+Normalisation statistics are fitted parameters, so estimating them over the full dataset
+would let validation pixels influence the transform applied during training. That is a
+small, quiet leak that makes a validation score optimistic for reasons unrelated to the
+model. The scan therefore:
+
+- takes its ID list from `data/train_split.csv` and nothing else;
+- never opens `data/val_split.csv`, not even to count rows;
+- never touches the Kaggle `test/` directory;
+- uses no labels.
+
+Applying the frozen result to the **validation** transform as well is correct and is not
+leakage: the estimator saw only training pixels, and applying an already-fixed transform to
+held-out data is what deployment does.
+
+### Why the artifact is committed
+
+`.gitignore` re-includes `data/train_normalization_stats.json` beside
+`split_metadata.json` and `dataset_manifest.json`. It is 2,679 bytes, it is an *input* to a
+controlled experiment rather than a cache, and unlike the split CSVs it is not cheaply
+regenerable — reproducing it costs a full scan of 176,020 images. Committing it also makes
+the leakage claim auditable: the artifact records the scanned image count and the SHA-256
+of the ID list it came from.
+
+### Reproducibility of the measurement
+
+Integer accumulation makes the result independent of chunk size, worker count, and arrival
+order, and the artifact carries no timestamp, so an unchanged rescan produces a
+byte-identical file. **Measured:** two full scans with different worker and chunk settings
+produced byte-identical JSON. `scripts/verify_normalization_stats.py` additionally
+re-derives the stored mean and std from `raw_channel_sums` and `raw_channel_squared_sums`
+by two independent routes and requires bit-for-bit float equality, which detects a
+hand-edited or truncated artifact without rescanning a single image.

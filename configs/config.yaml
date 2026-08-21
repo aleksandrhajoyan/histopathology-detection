@@ -11,21 +11,24 @@
 # artifacts -- outputs/metrics/<name>_summary.json and the "config" block inside
 # outputs/checkpoints/<name>_best.pt -- plus this file's history in git.
 #
-# Current experiment: converged_baseline_cnn.
-#   Question: was the baseline's validation ROC-AUC of 0.979271927 set by the capacity of
-#   the 93,601-parameter network, or merely by a 10-epoch budget at a constant learning
-#   rate? Its training loss was still falling when the budget ran out, so the number was
-#   never shown to be a ceiling.
-#   Controlled against baseline_cnn: exactly three things move -- the epoch budget
-#   (10 -> 30), the learning rate schedule (constant -> cosine annealing), and early
-#   stopping (absent -> patience 7 on validation ROC-AUC). Architecture, resolution,
-#   normalisation, augmentation, optimizer, weight decay, batch size, loss, seed, and the
-#   absence of class weighting and pretrained weights are all held fixed.
+# Current experiment: dataset_normalized_baseline_cnn.  STATUS: CONFIGURED, NOT RUN.
+#   Question: for a model trained from scratch, does normalising with this dataset's own
+#   measured channel statistics beat ImageNet statistics? Every result so far used ImageNet
+#   values, chosen to match the pretraining distribution of a backbone that has not been
+#   trained yet, so on a from-scratch network they are an untested confound.
+#   Controlled against converged_baseline_cnn: exactly ONE thing moves -- data.normalization
+#   (imagenet -> histopathology_train). experiment.name changes too, but that is metadata
+#   that only names artifacts; it is not a scientific variable. Architecture, resolution,
+#   split, augmentation, optimizer, learning rate, weight decay, batch size, loss, seed,
+#   scheduler, early stopping, threshold, and the absence of class weighting and pretrained
+#   weights are byte-for-byte what produced converged_baseline_cnn.
+#   Reference to beat: validation ROC-AUC 0.9876535381681399 (deterministic re-evaluation of
+#   converged_baseline_cnn). The decision bands are preregistered in docs/ROADMAP.md.
 
 experiment:
   # Artifact prefix and the identity of the run. Every output is named <name>_*, which is
   # what keeps a new experiment from overwriting an earlier one's checkpoint or metrics.
-  name: converged_baseline_cnn
+  name: dataset_normalized_baseline_cnn
 
 # Paths are not configured here. src/utils.ProjectPaths derives every location from the
 # repository root, which it finds at runtime by searching upward for pyproject.toml, and
@@ -48,8 +51,28 @@ data:
 
   # Preset name resolved by src/transforms.resolve_normalization.
   # "imagenet" matches the pretraining distribution of the planned backbone;
-  # "unit" leaves tensors in [0, 1] for a from-scratch CNN.
-  normalization: imagenet
+  # "unit" leaves tensors in [0, 1] for a from-scratch CNN;
+  # "histopathology_train" is this dataset's own measured mean/std, estimated over the
+  # 176,020 training images only and frozen in data/train_normalization_stats.json.
+  #
+  # The only INTENTIONALLY CHANGED scientific protocol variable of this experiment. It was
+  # "imagenet" for baseline_cnn and converged_baseline_cnn, and every other protocol value
+  # is held at what produced converged_baseline_cnn.
+  #
+  # What that does and does not license. The observed delta will be a SINGLE-SEED
+  # comparison, and training is not bitwise reproducible across processes because
+  # cudnn.benchmark stays on. Training-run variance has never been estimated in this project
+  # -- no experiment has been repeated at a second seed -- so the run-to-run spread of
+  # validation ROC-AUC is unknown, and an observed delta cannot be decomposed into the
+  # effect of this line and the effect of run-to-run variation. The run therefore CANNOT
+  # establish a population-level causal effect of normalisation; it measures one paired
+  # outcome under one fixed protocol at one seed. The preregistered bands in
+  # docs/ROADMAP.md are practical decision thresholds, not a significance test.
+  #
+  # The same preset is applied to the train and the validation transform: the estimator saw
+  # no validation pixel, and applying a frozen transform to held-out data is what deployment
+  # does. Changing it back to "imagenet" reproduces the Phase 3 protocol exactly.
+  normalization: histopathology_train
 
 augmentation:
   # Lossless dihedral-group (D4) symmetry only. Colour, blur, and crop augmentations are

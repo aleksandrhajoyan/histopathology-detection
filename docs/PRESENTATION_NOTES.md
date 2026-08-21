@@ -77,7 +77,10 @@ label-file hashes recorded in `data/dataset_manifest.json`.
   region are similar. So the class signal is **not confined to the labelled central
   32x32 region**. This is the measured justification for keeping the full 96x96 patch.
 - Dataset channel means: approximately **R 0.7025, G 0.5463, B 0.6965** — far from
-  ImageNet's 0.485 / 0.456 / 0.406. Flagged here, revisited on the preprocessing slide.
+  ImageNet's 0.485 / 0.456 / 0.406. Scope of that figure: all 220,025 images in `train/`,
+  and the EDA scan computed no per-channel standard deviation. A separate, narrower
+  measurement over the training split alone is on the preprocessing slide, and it is the
+  authoritative one.
 
 **Validation split and its limitation**
 - Deterministic stratified split, seed 42: **176,020 train / 44,005 validation**, with
@@ -110,10 +113,36 @@ failed, 0 skipped**.
   architecture, the transfer-learning comparison would be confounded and neither number
   would mean anything.
 - Held **fixed** across every experiment so far, for the same reason.
-- Stated as a limitation, not defended as optimal: the dataset's own channel means
-  (~0.70 / 0.55 / 0.70) are far from ImageNet's, so this is an **untested confound**. A
-  dedicated dataset-specific normalisation experiment is on the roadmap as the controlled
-  way to settle it.
+- Stated as a limitation, not defended as optimal: it is an **untested confound** on a
+  from-scratch model.
+
+**The dataset's own statistics — MEASURED, and the experiment is preregistered but NOT RUN**
+
+Measured over the **176,020 training images only**, 1,622,200,320 pixels per channel, on
+the `/255` scale. Recorded to full precision in `data/train_normalization_stats.json`
+(SHA-256 `dafd2c1a…3f061008`, committed):
+
+| Channel | Mean | Std (`ddof=0`) | ImageNet mean |
+|---|---|---|---|
+| R | 0.702446 | 0.238900 | 0.485 |
+| G | 0.546142 | 0.282116 | 0.456 |
+| B | 0.696436 | 0.216241 | 0.406 |
+
+- **Say the scope out loud, it is the methodological point:** the statistics were fitted on
+  the training split alone. Validation images and the Kaggle test set took no part.
+  Normalisation statistics are fitted parameters, so estimating them over the whole dataset
+  would let held-out pixels shape the training transform — a small, quiet leak that makes a
+  validation score look better for reasons unrelated to the model.
+- Applying the frozen result to the validation transform as well is **correct and is not
+  leakage**: the estimator saw only training pixels, and applying an already-fixed
+  transform to held-out data is what deployment does.
+- Exactness, if asked: `uint64` sums and squared sums, then rational arithmetic, so the
+  answer does not depend on chunk size or worker count. Two full scans with different
+  settings produced byte-identical output.
+- **Status: the experiment is implemented, verified (92/92 checks), and NOT RUN.** There is
+  no result. Do not hint at one, in either direction. Its preregistered decision rule — a
+  practical band of ±0.0010 ROC-AUC around the converged baseline's 0.9876535381681399 —
+  is restated on slide 7 and in full in `docs/ROADMAP.md`.
 
 **D4 augmentation (train only)**
 - Random horizontal flip p=0.5, random vertical flip p=0.5, random 90-degree rotation from
@@ -318,9 +347,34 @@ budgeting the transfer-learning phase.
 
 ---
 
-## Slide 7 — Transfer Learning (placeholder)
+## Slide 7 — What comes next (placeholder)
 
-**Status: NOT STARTED. No results.**
+**Status: NOTHING HERE HAS BEEN RUN. No results in this section.**
+
+### Preregistered experiment: dataset-specific normalisation
+
+Worth 30 seconds, because it demonstrates method rather than results: the decision rule was
+written down **before** the run, so the outcome cannot be reinterpreted after the fact.
+
+- **One variable moves:** `data.normalization`, ImageNet → the measured train-only
+  statistics. Architecture, split, augmentation, optimiser, schedule, batch size, and seed
+  are byte-for-byte the converged baseline's.
+- **Reference:** 0.9876535381681399. `delta` is the new deterministic validation ROC-AUC
+  minus that.
+- **Bands, fixed in advance:** `delta >= +0.0010` adopt for future from-scratch runs;
+  `abs(delta) < 0.0010` no practically meaningful difference, keep ImageNet as the
+  incumbent; `delta <= -0.0010` reject. The continuous delta gets reported either way.
+- **Say this if anyone calls it a test:** it is a **practical decision threshold, not a
+  significance test.** Evaluation jitter (~3e-6) is far below the band, but **training-run
+  variance has never been estimated here** — no experiment has been repeated at a second
+  seed. One seed cannot establish equivalence, and cannot establish a population-level
+  causal effect.
+- **And the scope limit:** it tests normalisation under this one fixed protocol, and it
+  will **not** automatically decide preprocessing for the pretrained ResNets below. A
+  pretrained encoder has its own reason to want the distribution it was trained on.
+- **No prediction is offered.** Dataset-specific normalisation is not assumed to help.
+
+### Transfer learning
 
 **Planned comparison, under the same convergence protocol:**
 
@@ -328,6 +382,7 @@ budgeting the transfer-learning phase.
 |---|---|---|---|---|
 | Baseline CNN, 10 epochs | 93,601 | no | 0.979272 | superseded as a reference |
 | **Converged baseline CNN** | 93,601 | no | **0.987654** | **the number to beat** |
+| Same CNN, dataset normalisation | 93,601 | no | _not run_ | implemented and verified; no result exists |
 | ResNet18 | _pending_ | ImageNet | _pending_ | |
 | ResNet34 | _pending_ | ImageNet | _pending_ | only if ResNet18 justifies it |
 | EfficientNet-B0 | _pending_ | ImageNet | _pending_ | optional |
@@ -343,7 +398,8 @@ help.
 **Decisions to make before running, each a potential confound**
 - Input resolution: native 96x96 versus upscaling to 224x224, which costs roughly 5.4x the
   compute per image.
-- Normalisation: ImageNet statistics versus the measured dataset statistics.
+- Normalisation: ImageNet statistics versus the measured dataset statistics — decided here
+  on its own merits, not inherited from the from-scratch experiment above.
 - Freeze-then-finetune versus full finetuning.
 
 **Constraint:** 7.96 GiB VRAM and 16 GB system RAM. Batch size may need to drop, and if it
@@ -406,7 +462,12 @@ Still to fill in:
   is available.
 - The best epoch was the final epoch, so no hard performance ceiling has been demonstrated
   for this architecture.
-- ImageNet normalisation on a from-scratch model remains an untested confound.
+- ImageNet normalisation on a from-scratch model remains an untested confound. The
+  dataset's own statistics have been measured and the controlled experiment is written and
+  verified, but it **has not run**, so nothing may be claimed about the size or the sign of
+  the effect.
+- Training-run variance has never been estimated: no experiment has been repeated at a
+  second seed.
 - The 0.5 threshold is untuned.
 
 ---
@@ -492,4 +553,12 @@ Likely questions and the measured answers:
   the compute per image. EDA showed signal across the whole native patch.
 - **"Why did you keep ImageNet normalisation when the dataset statistics differ?"** To keep
   preprocessing identical between from-scratch and pretrained runs so the comparison is not
-  confounded. It is a declared, untested confound with a dedicated experiment planned.
+  confounded. It is a declared, untested confound. The dataset's own statistics have since
+  been measured on the training split alone — mean 0.702 / 0.546 / 0.696 — and the
+  controlled one-variable experiment is written, verified, and preregistered with its
+  decision bands. **It has not been run, so there is no answer yet.**
+- **"Didn't computing those statistics leak the validation set?"** No. The ID list came
+  from `train_split.csv` only; `val_split.csv` was never opened and the test directory was
+  never touched. The frozen statistics are then applied to validation too, which is the
+  correct thing to do — the estimator saw no held-out pixel, and applying a fixed transform
+  to unseen data is exactly what deployment does.

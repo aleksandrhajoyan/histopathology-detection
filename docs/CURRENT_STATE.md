@@ -9,9 +9,27 @@ re-deriving context. Every number here is measured or read directly from code an
 - **Remote:** none configured; nothing has ever been pushed.
 - **Phase 3 implementation commit:** `934afcd2819faaa37a33ba9a564fe010755b7520`
   (`934afcd`) `Phase 3: Add converged baseline training controls`
-- **Phase 3 results and documentation:** committed by the revision that contains this
-  file, subject `Phase 3: Record converged baseline results`. Run `git log -2 --oneline`
-  for its SHA; a file cannot record the hash of the commit that introduces it.
+- **Phase 3 results and documentation:** `d66e2f50bbdf13fdfd9dba7d945a589cc359e16f`
+  (`d66e2f5`) `Phase 3: Record converged baseline results`
+- **Phase 4 preparation:** committed by the revision that contains this file, subject
+  `Phase 4: Prepare dataset-specific normalization experiment`. A file cannot record the
+  hash of the commit that introduces it; run `git log -1 --oneline` for its SHA.
+
+### What the Phase 4 preparation commit contains
+
+Twelve files: `.gitignore`, `README.md`, `configs/config.yaml`,
+`data/train_normalization_stats.json`, `docs/ARCHITECTURE.md`, `docs/CURRENT_STATE.md`
+(this file), `docs/PRESENTATION_NOTES.md`, `docs/ROADMAP.md`,
+`scripts/compute_normalization_stats.py`, `scripts/verify_normalization_stats.py`,
+`src/normalization_stats.py`, `src/transforms.py`.
+
+Phase 4 remains **NOT RUN**. No training, evaluation, or result artifact is in this commit.
+`docs/EXPERIMENT_LOG.md` is unchanged. The full 30-epoch run still requires separate
+approval.
+
+**No experiment value other than `data.normalization` changed.** A key-by-key comparison of
+`configs/config.yaml` against `d66e2f5` reports 2 values changed
+(`experiment.name`, `data.normalization`), 35 identical, 0 keys added or removed.
 - **Parents:** `731b05e` `docs: add project external memory`, itself on top of `1b6d482`
   `Phase 2: Data pipeline and baseline CNN`.
 - Every commit from `1b6d482` onward carries an unrequested
@@ -63,7 +81,7 @@ The committed baseline is intact: `baseline_cnn_best.pt` still hashes to
 
 ## 2. Current phase
 
-**Phase 3 — Converged Baseline. Status: COMPLETE.**
+**Phase 3 — Converged Baseline. Status: COMPLETE and committed.**
 
 | Stage | Status |
 |---|---|
@@ -73,7 +91,27 @@ The committed baseline is intact: `baseline_cnn_best.pt` still hashes to
 | Deterministic evaluation | **COMPLETE** — byte-identical across two independent processes |
 | Documentation | **COMPLETE** for Experiment 2 |
 | Post-run review corrections | **APPLIED**, and the smoke test was rerun afterwards — see section 9 |
-| Commit | **DONE** — `934afcd` (implementation) and the revision carrying this file (results) |
+| Commit | **DONE** — `934afcd` (implementation) and `d66e2f5` (results) |
+
+**Phase 4 — Dataset-specific normalisation. Status: IMPLEMENTED AND VERIFIED, NOT RUN.**
+
+| Stage | Status |
+|---|---|
+| Train-only statistics measured | **COMPLETE** — 176,020 images, independently reproduced, byte-identical across two scans |
+| Artifact versioned | **COMPLETE** — `.gitignore` re-includes `data/train_normalization_stats.json` |
+| `histopathology_train` preset | **COMPLETE** — exact transcription, verified against the artifact |
+| `configs/config.yaml` configured | **COMPLETE** — name + normalisation only |
+| `scripts/verify_normalization_stats.py` | **COMPLETE** — 92 checks, 92 passed, exit 0 |
+| `scripts/verify_data_pipeline.py` re-run | **COMPLETE** — 21 passed, 0 failed, 0 skipped, exit 0 |
+| Subset smoke test | **COMPLETE** — approved, exit 0, artifacts inspected then deleted |
+| Full training run | **NOT RUN** — requires explicit approval |
+| Deterministic evaluation | **NOT RUN** |
+| Commit | **DONE** — this revision, subject `Phase 4: Prepare dataset-specific normalization experiment` |
+
+**There is no Phase 4 performance result.** No ROC-AUC, no loss, no confusion matrix, and
+no prediction of one exists in this repository. `docs/EXPERIMENT_LOG.md` deliberately
+contains no Experiment 3 section, because no section is written before the run that
+produces it.
 
 ## 3. Current best result
 
@@ -106,9 +144,9 @@ epoch, 57.08 min, 744 MiB peak VRAM. H1 and H2 both **PASS**. Full record in
 | Path | Content | Git |
 |---|---|---|
 | `outputs/checkpoints/converged_baseline_cnn_best.pt` | best-ROC-AUC weights, 1,145,504 bytes, SHA-256 `bd683b125f43e17108e1460e859a7fa6845486267f6fede19f2a4b732cebfd6e` | ignored by policy |
-| `outputs/metrics/converged_baseline_cnn_history.csv` | 30 rows x 16 columns | untracked |
-| `outputs/metrics/converged_baseline_cnn_summary.json` | best metric, epochs run vs allowed, `stopped_early`, early-stopping state, full config, full history | untracked |
-| `outputs/metrics/converged_baseline_cnn_evaluation.json` | canonical deterministic metrics, SHA-256 `33B93790F33465E8E534411B4F7A8E3B1FD5728F2054281A1EEB521115548D15` | untracked |
+| `outputs/metrics/converged_baseline_cnn_history.csv` | 30 rows x 16 columns | committed in `d66e2f5` |
+| `outputs/metrics/converged_baseline_cnn_summary.json` | best metric, epochs run vs allowed, `stopped_early`, early-stopping state, full config, full history | committed in `d66e2f5` |
+| `outputs/metrics/converged_baseline_cnn_evaluation.json` | canonical deterministic metrics, SHA-256 `33B93790F33465E8E534411B4F7A8E3B1FD5728F2054281A1EEB521115548D15` | committed in `d66e2f5` |
 
 Checkpoint verification (measured): loads with `weights_only=True` and `strict=True`,
 0 missing and 0 unexpected keys, 93,601 trainable parameters, all weights finite,
@@ -181,24 +219,66 @@ approximately 2.9e-5 to 9.0e-5, which is above 1e-5 — so a 1e-5 threshold woul
 stopped this run early. That observation is a starting point for the decision, not the
 decision itself.
 
-## 7. NEXT ACTION — decision required
+## 7. Phase 4 — configured, verified, awaiting approval
 
-**Phase 3 is closed and committed.** The implementation and the results went in as two
-commits, described in section 1. What remains is one decision.
+Phase 4 was chosen from the three options Phase 3 left open, and is now implemented. It is
+`dataset_normalized_baseline_cnn`.
 
-**Choose the next experiment.** The roadmap offers these, and only one variable
-should move at a time:
+### Measured input
 
-1. **Phase 4 — dataset-specific normalisation.** Cheapest, and it removes a confound that
-   currently sits under every from-scratch number. One variable moves
-   (`data.normalization`).
-2. **Phase 5 — transfer learning, ResNet18.** The headline comparison the presentation
-   needs, but it requires resolving resolution, normalisation, and freeze strategy first,
-   and its per-epoch cost is unknown on this machine.
-3. **The `min_delta` decision** (section 6), which is now answerable from measured data and
-   is cheap.
+Train-split-only per-channel statistics — 176,020 images, 1,622,200,320 pixels per channel,
+on the `/255` scale, from `data/train_normalization_stats.json` (SHA-256
+`dafd2c1a…3f061008`):
 
-Whichever is chosen, the reference to beat is **0.9876535381681399**, not 0.97927192701084.
+| Channel | Mean | Std (population, `ddof=0`) |
+|---|---|---|
+| R | 0.7024460239166962 | 0.2388996638676132 |
+| G | 0.5461419992598114 | 0.28211615740727636 |
+| B | 0.696436132758011 | 0.216240679534569 |
+
+Leakage controls, as recorded in the artifact: ids came from `data/train_split.csv` only;
+`data/val_split.csv` was never opened; the Kaggle `test/` directory was never touched;
+labels took no part. The frozen statistics are then applied to the train **and** the
+validation transform, which is correct — the estimator saw no held-out pixel.
+
+These are **not** the EDA figures (~0.7025 / 0.5463 / 0.6965 over all 220,025 images in
+`train/`, no per-channel std). The table above is the authoritative measurement.
+
+### The one variable
+
+`data.normalization`: `imagenet` → `histopathology_train`. `experiment.name` also moves,
+because it names the artifacts; it is metadata, not a scientific variable. Everything in
+section 5 is otherwise unchanged and verified byte-for-byte against `d66e2f5`.
+
+### Preregistered decision rule
+
+Reference: **0.9876535381681399** (`converged_baseline_cnn`, deterministic re-evaluation).
+`delta` = Phase 4 deterministic validation ROC-AUC − that number.
+
+| Condition | Decision |
+|---|---|
+| `delta >= +0.0010` (ROC-AUC >= 0.9886535381681399) | practical improvement; adopt for future from-scratch runs |
+| `abs(delta) < 0.0010` | no practically meaningful difference; retain ImageNet normalisation as the incumbent |
+| `delta <= -0.0010` | practical degradation; reject |
+
+The continuous delta is reported regardless of band. This is a **practical decision
+threshold, not a significance test**: deterministic evaluation jitter (~3e-6) is far below
+the band, but training-run variance has never been estimated in this project, and one seed
+cannot establish statistical equivalence or a population-level causal effect. The result
+speaks only about normalisation under this fixed protocol, and will **not** automatically
+determine preprocessing for ImageNet-pretrained ResNets. Full statement in
+`docs/ROADMAP.md`, Phase 4.
+
+**No outcome is predicted.** Dataset-specific normalisation is not assumed to help.
+
+### NEXT ACTION — approval required
+
+Phase 4 preparation is committed. The subset smoke test was approved, run, inspected, and
+cleaned up (section 9). Phase 4 itself remains **NOT RUN**.
+
+The full 30-epoch run, followed by
+`scripts/evaluate_baseline.py --tag dataset_normalized_baseline_cnn`, still requires
+separate explicit approval.
 
 No training may start without explicit approval.
 
@@ -277,6 +357,53 @@ real 30-step cosine rather than a compressed 3-step one; stderr was empty, so
 828 MiB across 1.14 min. Both throwaway tags were removed and all canonical hashes were
 re-compared unchanged afterwards. Those subset figures are plumbing evidence, not results.
 
+### Phase 4 verification (this change set)
+
+No image was scanned for statistics, no model was built, no checkpoint was loaded, and no
+training ran. The only GPU touched is what the pre-existing data-pipeline check already
+does.
+
+| Check | Result |
+|---|---|
+| `scripts/verify_normalization_stats.py` | **92 passed, 0 failed**, exit 0 |
+| — artifact is canonical (`partial: false`), 176,020 images, 1,622,200,320 pixels/channel | pass |
+| — stored mean/std re-derived from the raw integer sums by two independent routes, bit-for-bit | pass |
+| — artifact SHA-256 `dafd2c1a…3f061008` | pass |
+| — `histopathology_train` matches the artifact exactly | pass |
+| — `imagenet` and `unit` presets unchanged; default still `imagenet`; exactly 3 presets | pass |
+| — train and validation builders resolve the same frozen preset | pass |
+| — transform ordering and D4 policy unchanged; 8 orientations, lossless over 256 draws | pass |
+| `scripts/verify_data_pipeline.py` | **21 passed, 0 failed, 0 skipped**, exit 0 |
+| `git diff --check` | clean, exit 0 |
+| All edited Python compiles; no line over 100 chars; no trailing whitespace | pass |
+| Editor lint diagnostics on the edited Python files | none reported |
+| `configs/config.yaml` key-by-key diff vs `d66e2f5` | 2 changed, 35 identical, 0 added/removed |
+
+Deliberately **not** run at that stage: the full normalisation scan, subset or full
+training, deterministic evaluation, and checkpoint loading.
+
+### Phase 4 subset smoke test (approved, executed, cleaned up)
+
+Tag `smoke_dataset_normalized`, 3 epochs on 4,000 train / 2,000 validation images,
+`cuda:0`, **exit 0**, 1.77 min, **868 MiB peak reserved VRAM**. Plumbing evidence only.
+
+| Check | Result |
+|---|---|
+| Exit code / epochs | 0, 3 of 3 |
+| Recorded learning rates | 0.00100000, 0.00099729, 0.00098918 — the first three steps of the real 30-step cosine, not a compressed 3-step one |
+| `T_max` / `eta_min` in the checkpoint | 30 / 1e-5, unchanged |
+| Training subprocess stderr | **empty** — `optimizer.step()` still precedes `scheduler.step()` |
+| Checkpoint under `weights_only=True`, strict rebuild | 0 missing, 0 unexpected, 93,601 trainable parameters |
+| Weights and metrics finite | pass |
+| `config.data.normalization` in the checkpoint | `histopathology_train` |
+| Recorded preset resolved against the artifact | mean and std match bit for bit |
+| History CSV | 3 rows, the expected 16 columns |
+| Canonical artifacts (2 checkpoints, 6 metrics files, 3 data JSONs) | SHA-256 identical before and after |
+| Cleanup | all three `smoke_dataset_normalized_*` files deleted; no evaluation JSON was produced; nothing matching that tag remains |
+
+Its ROC-AUC (0.907073 on 2,000 images over 3 epochs) is **plumbing evidence, not a
+result**, and must never be quoted as a Phase 4 measurement.
+
 ## 10. Risks and open questions
 
 - **Attribution is impossible within Experiment 2.** Three variables moved together, so the
@@ -293,8 +420,14 @@ re-compared unchanged afterwards. Those subset figures are plumbing evidence, no
 - **No slide/patient metadata exists.** Because that metadata is unavailable, the random
   patch split may produce an optimistic validation estimate and does not measure
   independent cross-slide generalisation, and the presentation must say so.
-- **ImageNet normalisation on a from-scratch model remains an untested confound**; dataset
-  channel means are approximately 0.70 / 0.55 / 0.70.
+- **ImageNet normalisation on a from-scratch model remains an untested confound.** The
+  train-only statistics have now been measured (0.7024 / 0.5461 / 0.6964 mean), and Phase 4
+  is configured and verified to test them — but it **has not run**, so the confound is not
+  yet retired and no claim about its size may be made.
+- **Training-run variance has never been estimated.** No experiment in this project has
+  been repeated at a second seed, so the run-to-run spread of validation ROC-AUC is
+  unknown. This is the main limitation of the single-seed Phase 4 comparison and the reason
+  its decision rule is explicitly practical rather than statistical.
 - **The threshold is untuned.** The recall gain (0.839 -> 0.922) is a by-product of better
   ranking, not of a chosen operating point. Threshold selection is its own phase and must
   use validation only.
@@ -309,10 +442,10 @@ re-compared unchanged afterwards. Those subset figures are plumbing evidence, no
 - `scripts/train_baseline.py` is generic but keeps its original name; renaming would churn
   the README.
 - `scripts/evaluate_baseline.py` still defaults to `--tag baseline_cnn`, deliberately, so
-  the reference stays one command away. The converged model needs an explicit `--tag`.
-- `configs/config.yaml` still describes `converged_baseline_cnn`. It must be updated when
-  the next experiment is defined; the completed run is fully described by its own committed
-  artifacts and by git history.
+  the reference stays one command away. Every other run needs an explicit `--tag`.
+- `configs/config.yaml` now describes `dataset_normalized_baseline_cnn`, the unrun Phase 4
+  experiment. The completed Phase 3 run remains fully described by its own committed
+  artifacts and by git history, which is what makes the one-experiment-at-a-time rule safe.
 - `configs/config.yaml`: `loader.pin_memory` and `loader.drop_last` are documented but not
   read; `data.image_size`, `data.channels`, `data.image_extension` are provenance only.
 - `training.early_stopping.monitor` and `.mode` are declarative provenance, not switches.

@@ -63,9 +63,38 @@ IMAGENET_STD: tuple[float, float, float] = (0.229, 0.224, 0.225)
 UNIT_MEAN: tuple[float, float, float] = (0.0, 0.0, 0.0)
 UNIT_STD: tuple[float, float, float] = (1.0, 1.0, 1.0)
 
+# Measured statistics of this dataset, transcribed from data/train_normalization_stats.json
+# and checked against it by scripts/verify_normalization_stats.py.
+#
+# Scope, which is the part that matters scientifically: they were estimated over the 176,020
+# images of the FIXED TRAINING SPLIT only -- 1,622,200,320 pixels per channel. Validation
+# images and the Kaggle test set took no part in the estimate. Normalisation statistics are
+# fitted parameters, so estimating them over the full dataset would let validation pixels
+# influence the transform applied during training. Applying the frozen result to the
+# validation transform as well is correct and is not leakage: the estimator saw only
+# training pixels, which is what deployment does too.
+#
+# std is the POPULATION standard deviation (ddof=0), derived from exact uint64 sums and
+# squared sums in rational arithmetic, so no summation-order or cancellation error enters.
+# Both are on the /255 scale, matching ToTensor below, so they need no conversion.
+#
+# These differ substantially from IMAGENET_MEAN/STD above. Whether that difference matters
+# for a from-scratch model is the question Phase 4 exists to answer; it is not assumed.
+HISTOPATHOLOGY_TRAIN_MEAN: tuple[float, float, float] = (
+    0.7024460239166962,
+    0.5461419992598114,
+    0.696436132758011,
+)
+HISTOPATHOLOGY_TRAIN_STD: tuple[float, float, float] = (
+    0.2388996638676132,
+    0.28211615740727636,
+    0.216240679534569,
+)
+
 NORMALIZATION_PRESETS: dict[str, tuple[tuple[float, ...], tuple[float, ...]]] = {
     "imagenet": (IMAGENET_MEAN, IMAGENET_STD),
     "unit": (UNIT_MEAN, UNIT_STD),
+    "histopathology_train": (HISTOPATHOLOGY_TRAIN_MEAN, HISTOPATHOLOGY_TRAIN_STD),
 }
 
 DEFAULT_NORMALIZATION = "imagenet"
