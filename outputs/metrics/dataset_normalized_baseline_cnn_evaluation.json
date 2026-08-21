@@ -1,0 +1,30 @@
+{
+  "checkpoint": "outputs\\checkpoints\\dataset_normalized_baseline_cnn_best.pt",
+  "epoch": 30,
+  "val_loss": 0.13783363151341702,
+  "metrics": {
+    "roc_auc": 0.9876085411262334,
+    "accuracy": 0.950505624360868,
+    "precision": 0.9540309942538743,
+    "recall": 0.9222353139202154,
+    "f1": 0.937863745292708,
+    "tn": 25390,
+    "fp": 792,
+    "fn": 1386,
+    "tp": 16437,
+    "n_samples": 44005,
+    "threshold": 0.5
+  },
+  "confusion_matrix": [
+    [
+      25390,
+      792
+    ],
+    [
+      1386,
+      16437
+    ]
+  ],
+  "predicted_positive_rate": 0.3915236904897171,
+  "cudnn_deterministic": true
+}

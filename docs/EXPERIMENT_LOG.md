@@ -177,7 +177,9 @@ processes. Training deliberately keeps `benchmark=True` for speed.
   an optimistic validation estimate** and does not measure independent cross-slide
   generalisation. No cross-slide claim is made.
 - ImageNet normalisation was used for a from-scratch model, although the dataset's own
-  channel means (≈0.70/0.55/0.70) are far from ImageNet's. Untested confound.
+  channel means (≈0.70/0.55/0.70) are far from ImageNet's. Untested at the time of this
+  experiment. Experiment 3 later tested dataset-specific statistics under the *converged*
+  from-scratch protocol, not under this 10-epoch protocol.
 - **HYPOTHESIS (untested):** the low-texture negative population found in EDA may permit
   a "blank background → negative" shortcut rather than genuine tumour morphology
   detection.
@@ -538,8 +540,10 @@ INTERPRETATION:
 - **No slide/patient metadata exists**, so the random patch split **may produce an
   optimistic validation estimate** and does not measure independent cross-slide
   generalisation. No cross-slide claim is made.
-- **ImageNet normalisation on a from-scratch model remains an untested confound**; the
-  dataset's own channel means are approximately 0.70 / 0.55 / 0.70.
+- **ImageNet normalisation on a from-scratch model was an untested confound at the time of
+  this experiment.** Experiment 3 later tested it under the same protocol; see that section.
+  At the time of Experiment 2 the dataset's own channel means were known only approximately
+  (~0.70 / 0.55 / 0.70) from EDA.
 - **The threshold was not tuned.** Accuracy, precision, recall, and F1 describe the single
   arbitrary 0.5 operating point. The improved recall is a by-product of better ranking, not
   of any threshold decision.
@@ -580,3 +584,261 @@ UNVERIFIED HYPOTHESIS (requires measurement before it may be stated as fact):
 .\.venv\Scripts\python.exe scripts\train_baseline.py
 .\.venv\Scripts\python.exe scripts\evaluate_baseline.py --tag converged_baseline_cnn
 ```
+
+---
+
+## Experiment 3 — Dataset-specific normalization
+
+**Status: COMPLETE.** Canonical evidence is the clean restarted run. An earlier attempt was
+stopped by an external computer shutdown after one completed epoch; that attempt is
+**NON-CANONICAL**, was deleted before a clean epoch-1 restart, and is **excluded from all
+conclusions**. Its ROC-AUC is not a result and is not recorded here.
+
+**Tag:** `dataset_normalized_baseline_cnn`
+**Phase:** Phase 4
+
+### Objective
+Test whether normalising with this dataset's own train-split channel statistics beats
+ImageNet statistics for a from-scratch `BaselineCNN` under the locked Phase 3 protocol.
+Every prior result used ImageNet values. The statistics themselves were measured before
+this experiment (176,020 training images only) and frozen in
+`data/train_normalization_stats.json`.
+
+### Interrupted attempt (excluded)
+
+An external shutdown stopped the first launch after **one completed epoch**. A checkpoint
+and a one-row history file existed; no summary and no evaluation JSON were written. Those
+artifacts were labelled non-canonical, were **not** resumed (the entry point does not
+restore complete RNG / DataLoader / epoch-loop state), and were deleted by an authorized
+`--force` restart from epoch 1. Nothing from that attempt is used below.
+
+### Locked protocol — one scientific variable
+
+`data.normalization`: `imagenet` → `histopathology_train`. `experiment.name` also changed,
+because it names artifacts; that is metadata, not a scientific variable.
+
+| Parameter | Value | vs Experiment 2 |
+|---|---|---|
+| Architecture | `BaselineCNN` | unchanged |
+| Parameter count | 93,601 | unchanged |
+| Input | 96x96 RGB, native | unchanged |
+| Preprocessing | `ToTensor` /255 | unchanged |
+| **Normalisation** | **`histopathology_train`**, train-split mean/std below | **was ImageNet** |
+| Train augmentation | D4: hflip 0.5, vflip 0.5, rot90 | unchanged |
+| Val augmentation | none — normalisation only, deterministic | unchanged |
+| Loss | `BCEWithLogitsLoss` | unchanged |
+| Optimizer | AdamW, peak LR 1e-3, weight decay 1e-4 | unchanged |
+| Scheduler | `CosineAnnealingLR`, `T_max=30`, `eta_min=1e-5`, step per epoch after validation | unchanged |
+| Early stopping | patience 7 on validation ROC-AUC, strict `>` | unchanged |
+| Class weights | none | unchanged |
+| Pretrained weights | none | unchanged |
+| Max epochs | 30 | unchanged |
+| Batch size | 64 | unchanged |
+| Seed | 42 | unchanged |
+| Split | 176,020 / 44,005, seed 42 | unchanged |
+| Selection metric | validation ROC-AUC | unchanged |
+| Threshold | 0.5, untuned | unchanged |
+
+Frozen preset, transcribed from `data/train_normalization_stats.json` (SHA-256
+`dafd2c1a…3f061008`), `/255` scale, population std `ddof=0`, 176,020 images,
+1,622,200,320 pixels per channel:
+
+| Channel | Mean | Std |
+|---|---|---|
+| R | 0.7024460239166962 | 0.2388996638676132 |
+| G | 0.5461419992598114 | 0.28211615740727636 |
+| B | 0.696436132758011 | 0.216240679534569 |
+
+The estimator saw only training pixels. The same frozen transform was applied to
+validation. That is not leakage.
+
+### Preregistered decision rule
+
+Recorded before the run. **Reference:** Experiment 2 canonical deterministic validation
+ROC-AUC **0.9876535381681399**. `delta` = this experiment's deterministic validation
+ROC-AUC minus that number.
+
+| Outcome | Condition | Decision |
+|---|---|---|
+| Practical improvement | `delta >= +0.0010` (ROC-AUC >= 0.9886535381681399) | Adopt `histopathology_train` for future from-scratch runs |
+| No practically meaningful difference | `abs(delta) < 0.0010` | Retain ImageNet normalisation as the incumbent |
+| Practical degradation | `delta <= -0.0010` | Reject; ImageNet stands |
+
+The continuous delta is reported in every case. This is a **practical decision threshold,
+not a significance test.** Deterministic evaluation jitter (~3e-6) is far below the band.
+**Training-run variance has not been estimated.** One seed cannot establish statistical
+equivalence or a population-level causal effect. The experiment tests normalisation only
+under this from-scratch protocol. It does **not** determine preprocessing for
+ImageNet-pretrained ResNets.
+
+### Results
+
+**MEASURED FACTS.** Canonical values come from
+`outputs/metrics/dataset_normalized_baseline_cnn_evaluation.json`
+(`cudnn_deterministic: true`). Per-epoch values come from
+`dataset_normalized_baseline_cnn_history.csv`; run-level values from
+`dataset_normalized_baseline_cnn_summary.json`.
+
+#### Run-level outcome
+| Quantity | Value |
+|---|---|
+| Epochs trained | **30 of 30 allowed** |
+| `stopped_early` | **false — early stopping did NOT fire** |
+| Worst bad-epoch streak | **2** (epochs 9 and, separately, later 1-epoch dips), against patience 7 |
+| Best epoch | **30 — the final epoch of the budget** |
+| Best validation ROC-AUC (canonical, deterministic) | **0.9876085411262334** |
+| Best validation ROC-AUC (training-time, `benchmark=True`) | 0.9876086804193742 |
+| Learning rate epoch 30 trained at | 1.2711661792704668e-05 |
+| Scheduler `last_epoch` in the checkpoint | 29 (written before that epoch's `scheduler.step()`) |
+
+#### Cost (measured)
+- **Training time: 3,981.4934621 s = 66.36 min** for 30 epochs.
+- **Peak reserved VRAM: 616 MiB**, reported every epoch.
+
+These are facts about this run. They differ from Experiment 2's 57.08 min / 744 MiB.
+**That difference is not attributed to normalisation.** Host load, autotuner timing, and
+the earlier unmeasured throughput drift are all untested alternative explanations.
+
+#### Per-epoch history
+Learning rate is the rate the epoch was trained at. `bad` is
+`epochs_without_improvement`. ROC-AUC values below are training-time (`benchmark=True`).
+
+| Epoch | LR | train_loss | val_loss | ROC-AUC | bad |
+|---|---|---|---|---|---|
+| 1 | 0.00100000 | 0.368274 | 0.364526 | 0.929108 | 0 |
+| 2 | 0.00099729 | 0.321444 | 0.528966 | 0.931365 | 0 |
+| 3 | 0.00098918 | 0.285886 | 0.276449 | 0.952299 | 0 |
+| 4 | 0.00097577 | 0.260714 | 0.472335 | 0.951970 | 1 |
+| 5 | 0.00095721 | 0.242468 | 0.215391 | 0.970302 | 0 |
+| 6 | 0.00093368 | 0.227990 | 0.204754 | 0.972574 | 0 |
+| 7 | 0.00090546 | 0.217512 | 0.193840 | 0.975061 | 0 |
+| 8 | 0.00087286 | 0.209097 | 0.232180 | 0.973475 | 1 |
+| 9 | 0.00083622 | 0.201194 | 0.233306 | 0.973876 | 2 |
+| 10 | 0.00079595 | 0.196045 | 0.187197 | 0.979055 | 0 |
+| 11 | 0.00075250 | 0.189762 | 0.169525 | 0.981785 | 0 |
+| 12 | 0.00070633 | 0.185416 | 0.174659 | 0.980959 | 1 |
+| 13 | 0.00065796 | 0.182081 | 0.165289 | 0.981900 | 0 |
+| 14 | 0.00060792 | 0.178391 | 0.168273 | 0.982275 | 0 |
+| 15 | 0.00055674 | 0.173786 | 0.161044 | 0.983142 | 0 |
+| 16 | 0.00050500 | 0.171921 | 0.153615 | 0.984248 | 0 |
+| 17 | 0.00045326 | 0.168942 | 0.152845 | 0.984644 | 0 |
+| 18 | 0.00040208 | 0.167329 | 0.151242 | 0.985117 | 0 |
+| 19 | 0.00035204 | 0.162757 | 0.148878 | 0.985793 | 0 |
+| 20 | 0.00030367 | 0.161231 | 0.149056 | 0.985830 | 0 |
+| 21 | 0.00025750 | 0.159672 | 0.149006 | 0.986216 | 0 |
+| 22 | 0.00021405 | 0.157573 | 0.147386 | 0.986915 | 0 |
+| 23 | 0.00017378 | 0.155459 | 0.143438 | 0.986527 | 1 |
+| 24 | 0.00013714 | 0.154179 | 0.141247 | 0.986959 | 0 |
+| 25 | 0.00010454 | 0.152917 | 0.140863 | 0.986916 | 1 |
+| 26 | 0.00007632 | 0.151697 | 0.140983 | 0.987337 | 0 |
+| 27 | 0.00005279 | 0.151195 | 0.138803 | 0.987478 | 0 |
+| 28 | 0.00003423 | 0.149586 | 0.138133 | 0.987506 | 0 |
+| 29 | 0.00002082 | 0.149719 | 0.137727 | 0.987579 | 0 |
+| **30** | **0.00001271** | 0.149693 | 0.137833 | **0.987609** | 0 |
+
+#### Best epoch: 30 of 30
+
+Canonical values, from the deterministic re-evaluation
+(`outputs/metrics/dataset_normalized_baseline_cnn_evaluation.json`,
+`cudnn_deterministic: true`):
+
+| Metric | Value |
+|---|---|
+| ROC-AUC | **0.9876085411262334** |
+| Accuracy | 0.950505624360868 |
+| Precision | 0.9540309942538743 |
+| Recall | 0.9222353139202154 |
+| F1 | 0.937863745292708 |
+| val_loss | 0.13783363151341702 |
+| Predicted positive rate | 0.3915236904897171 |
+
+#### Confusion matrix (44,005 validation patches, threshold 0.5)
+| | predicted 0 | predicted 1 |
+|---|---|---|
+| **actual 0** | 25,390 | 792 |
+| **actual 1** | 1,386 | 16,437 |
+
+On this run the epoch-30 history CSV confusion matrix matches the deterministic
+evaluation exactly (tn/fp/fn/tp = 25,390 / 792 / 1,386 / 16,437). Training-time ROC-AUC
+0.9876086804193742 differs from the deterministic value by 1.4e-7. Quote the
+deterministic ROC-AUC.
+
+Two independent evaluation processes produced a **byte-identical** evaluation JSON,
+SHA-256 `446e106af687c85425bb7b36dbbf04d4c3fdceafc08c0c6798056cc26dafe296`.
+
+#### Checkpoint
+- **File:** `outputs/checkpoints/dataset_normalized_baseline_cnn_best.pt` (1,146,099 bytes,
+  git-ignored)
+- **SHA-256:** `d1d532a29a6aa0b8631f6e9e4076f53c8a57e75f1e0bdeeaf2b5ec0c6fe52175`
+- Loads with `weights_only=True` and `strict=True`: 0 missing, 0 unexpected keys, 93,601
+  trainable parameters, all weights finite.
+- `config.data.normalization` is `histopathology_train`; resolving that preset matches the
+  train-normalization artifact bit for bit.
+- Scheduler state: `T_max=30`, `eta_min=1e-05`, `last_epoch=29`.
+- Recorded determinism: `{cudnn_benchmark: true, cudnn_deterministic: false}` — training,
+  as intended.
+
+#### Comparison against Experiment 2 and the decision rule
+
+Both columns are deterministic re-evaluations of a saved checkpoint on the same 44,005
+validation patches at threshold 0.5.
+
+| Metric | Experiment 2 (ImageNet) | Experiment 3 (`histopathology_train`) |
+|---|---|---|
+| ROC-AUC | **0.9876535381681399** | 0.9876085411262334 |
+| val_loss | 0.136952 | 0.137834 |
+| Accuracy | 0.950983 | 0.950506 |
+| Precision | 0.955725 | 0.954031 |
+| Recall | 0.921674 | 0.922235 |
+| F1 | 0.938391 | 0.937864 |
+| Confusion (tn/fp/fn/tp) | 25,421 / 761 / 1,396 / 16,427 | 25,390 / 792 / 1,386 / 16,437 |
+
+**delta = 0.9876085411262334 − 0.9876535381681399 = −4.499704190652487e-05**
+
+**Decision: no practically meaningful difference**, because `abs(delta) < 0.0010`.
+Dataset-specific normalisation **did not meet the practical improvement threshold** of
++0.0010 (ROC-AUC 0.9886535381681399). **ImageNet normalisation is retained as the
+incumbent.** The project reference remains **0.9876535381681399**.
+
+This is not statistical equivalence, not proof that normalisation never matters, not
+proof that ImageNet statistics are intrinsically better, and not a significance test.
+Training-run variance is unknown. One seed cannot establish a population-level causal
+effect. The result applies to this from-scratch `BaselineCNN` protocol only and does not
+determine normalisation for ImageNet-pretrained ResNets.
+
+#### Conclusions
+
+1. Under the locked Phase 3 protocol, switching only the normalisation preset from
+   ImageNet to `histopathology_train` produced deterministic validation ROC-AUC
+   **0.9876085411262334**, a continuous delta of **−4.50e-5** versus Experiment 2.
+2. That delta falls in the preregistered middle band. ImageNet normalisation remains the
+   incumbent for project continuity. Future from-scratch runs keep ImageNet statistics
+   unless a new experiment says otherwise.
+3. **No hard architecture ceiling was established.** The best epoch was the final epoch.
+4. Early stopping did not fire. Patience 7 remains untested as a stopping path.
+5. The Kaggle test set was never touched. The threshold remains untuned.
+
+#### Limitations
+- Single seed. Training-run variance has never been estimated in this project.
+- The middle band is a practical decision, not an equivalence claim.
+- Scope is this architecture, resolution, schedule, split, and from-scratch training.
+- Best epoch was the last epoch, so the architecture's ceiling is still unknown.
+- No slide/patient metadata exists; the random patch split may produce an optimistic
+  validation estimate.
+
+#### Artifacts
+| Path | Notes |
+|---|---|
+| `outputs/checkpoints/dataset_normalized_baseline_cnn_best.pt` | git-ignored; SHA-256 `d1d532a2…6fe52175` |
+| `outputs/metrics/dataset_normalized_baseline_cnn_history.csv` | 30 rows x 16 columns; SHA-256 `7b5b5560…28b17315` |
+| `outputs/metrics/dataset_normalized_baseline_cnn_summary.json` | SHA-256 `341b9009…ba875e4a` |
+| `outputs/metrics/dataset_normalized_baseline_cnn_evaluation.json` | canonical deterministic metrics; SHA-256 `446e106a…dafe296` |
+
+### Commands
+```powershell
+.\.venv\Scripts\python.exe scripts\train_baseline.py --force
+.\.venv\Scripts\python.exe scripts\evaluate_baseline.py --tag dataset_normalized_baseline_cnn
+```
+
+`--force` was used only to delete the incomplete interrupted artifacts before the clean
+restart. It is not part of the scientific protocol.

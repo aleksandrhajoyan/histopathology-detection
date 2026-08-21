@@ -58,10 +58,11 @@ upscaled to 224x224 — because the EDA found class signal spread across the who
 
 ### Normalisation
 
-Every result reported below used **ImageNet** statistics, chosen when pretrained backbones
-were planned so that from-scratch and pretrained runs would see identical preprocessing.
+Every result in the comparison table below used **ImageNet** statistics, which remain the
+incumbent. They were chosen when pretrained backbones were planned so that from-scratch
+and pretrained runs would see identical preprocessing.
 
-This dataset's own statistics have now been measured, over the **176,020 training images
+This dataset's own statistics have been measured, over the **176,020 training images
 only** (1,622,200,320 pixels per channel, `/255` scale):
 
 | Channel | Mean | Std (population, `ddof=0`) |
@@ -75,10 +76,13 @@ committed. Validation images and the Kaggle test set took no part in the estimat
 list came from the training split alone, and the frozen result is then applied to both the
 train and the validation transform — the estimator never saw a held-out pixel.
 
-Whether these beat ImageNet statistics for a from-scratch model is an implemented,
-verified, **and not yet executed** experiment (`dataset_normalized_baseline_cnn`). No
-result exists, and none is predicted. The protocol and its preregistered decision rule are
-in `docs/ROADMAP.md`.
+Whether these beat ImageNet statistics for a from-scratch model was tested as
+`dataset_normalized_baseline_cnn` (Experiment 3). Canonical deterministic ROC-AUC
+**0.9876085411262334**, delta **−4.50e-5** versus the ImageNet reference
+**0.9876535381681399**. That is below the preregistered +0.0010 practical-improvement
+threshold, so **ImageNet normalisation is retained**. This is not statistical equivalence
+and does not decide preprocessing for ImageNet-pretrained ResNets. Protocol and decision
+rule: `docs/ROADMAP.md` Phase 4; full record: `docs/EXPERIMENT_LOG.md` Experiment 3.
 
 ## Baseline model
 
@@ -87,9 +91,9 @@ then `AdaptiveAvgPool2d(1) -> Dropout(0.2) -> Linear(128, 1)`. One raw logit per
 sigmoid in the model, since `BCEWithLogitsLoss` fuses it in numerically stably.
 **93,601 trainable parameters.**
 
-This architecture has been trained twice, under two protocols. Everything about the model,
-the data, the split, the preprocessing, and the optimiser is identical between them; only
-the training schedule differs.
+This architecture has been trained three times. The first two runs held preprocessing
+fixed (ImageNet normalisation) and changed only the training schedule. The third run held
+the converged schedule fixed and changed only the normalisation preset.
 
 | | `baseline_cnn` | `converged_baseline_cnn` |
 |---|---|---|
@@ -166,8 +170,26 @@ Three caveats, all deliberate:
 
 Full protocol, per-epoch history, and limitations are in `docs/EXPERIMENT_LOG.md`.
 
-**Reproducibility of these figures.** Training runs with `cudnn.benchmark=True`, letting
-cuDNN time several convolution algorithms and keep the fastest. Evaluation does not:
+### Dataset-specific normalisation (Experiment 3)
+
+Same architecture, split, augmentation, optimiser, cosine schedule, and seed as the
+converged baseline. The only scientific variable was `data.normalization`: ImageNet →
+train-split `histopathology_train` statistics.
+
+Canonical deterministic ROC-AUC **0.987608541**. Continuous delta versus the ImageNet
+reference **0.987653538** is **−4.50e-5**. Under the preregistered rule (`abs(delta) <
+0.0010`), that is **no practically meaningful difference**. ImageNet normalisation is
+retained as the incumbent; **0.9876535381681399** remains the project reference.
+
+This is not statistical equivalence, not proof that normalisation never matters, and not
+the preprocessing decision for ImageNet-pretrained ResNets. Training-run variance is
+unknown. One seed cannot establish a population-level causal effect. Best epoch was again
+the final epoch, so no hard architecture ceiling was established.
+
+### Reproducibility of these figures
+
+Training runs with `cudnn.benchmark=True`, letting cuDNN time several convolution
+algorithms and keep the fastest. Evaluation does not:
 `scripts/evaluate_baseline.py` pins cuDNN to deterministic algorithms for the duration of
 inference, then restores the previous global state.
 
@@ -267,11 +289,9 @@ Checkpoints are written to `outputs/checkpoints/` and are not committed.
 ## Status
 
 Done: EDA, deterministic split, verified data pipeline, baseline CNN, converged baseline
-CNN (cosine annealing, 30 epochs, early stopping), deterministic evaluation of both, and
-the measured train-only normalisation statistics.
-
-Implemented and verified but **not run** — no result exists: the dataset-specific
-normalisation comparison (`dataset_normalized_baseline_cnn`).
+CNN (cosine annealing, 30 epochs, early stopping), dataset-specific normalisation
+comparison (no practical improvement; ImageNet retained), and deterministic evaluation of
+all three.
 
 Not yet implemented: ResNet and transfer-learning experiments, threshold analysis, error
 analysis, Grad-CAM, standalone `predict.py` inference path, Kaggle submission generation.

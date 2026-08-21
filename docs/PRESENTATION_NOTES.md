@@ -1,7 +1,7 @@
 # Presentation Notes
 
 Working memory for the **2 September** presentation: 10 minutes plus 2 minutes Q&A.
-Organised slide by slide. Roughly one minute per slide, with the two results slides given
+Organised slide by slide. Roughly one minute per slide, with the results slides given
 the most time.
 
 Rules for this document, same as everywhere else in the project: **only measured values are
@@ -107,16 +107,20 @@ failed, 0 skipped**.
 3. Train only: D4 augmentation.
 4. `Normalize` with ImageNet statistics.
 
-**ImageNet normalisation — an intentional choice, and an honest one**
+**ImageNet normalisation — incumbent after a controlled test**
 - Chosen so that the from-scratch baseline and the planned ImageNet-pretrained backbones
   see **identical preprocessing**. If normalisation changed at the same time as the
   architecture, the transfer-learning comparison would be confounded and neither number
   would mean anything.
-- Held **fixed** across every experiment so far, for the same reason.
-- Stated as a limitation, not defended as optimal: it is an **untested confound** on a
-  from-scratch model.
+- Held **fixed** across Experiments 1 and 2 for that reason, then tested as Experiment 3
+  under the converged from-scratch protocol.
+- **Result, say it exactly:** dataset-specific statistics produced ROC-AUC 0.987609 against
+  the ImageNet reference 0.987654, delta −4.50e-5. That is inside the preregistered ±0.0010
+  band, so **no practical normalisation benefit was measured** and ImageNet is retained.
+  This is not equivalence, not proof that ImageNet statistics are intrinsically better,
+  and it does not decide preprocessing for pretrained ResNets.
 
-**The dataset's own statistics — MEASURED, and the experiment is preregistered but NOT RUN**
+**The dataset's own statistics — MEASURED, then tested**
 
 Measured over the **176,020 training images only**, 1,622,200,320 pixels per channel, on
 the `/255` scale. Recorded to full precision in `data/train_normalization_stats.json`
@@ -139,10 +143,10 @@ the `/255` scale. Recorded to full precision in `data/train_normalization_stats.
 - Exactness, if asked: `uint64` sums and squared sums, then rational arithmetic, so the
   answer does not depend on chunk size or worker count. Two full scans with different
   settings produced byte-identical output.
-- **Status: the experiment is implemented, verified (92/92 checks), and NOT RUN.** There is
-  no result. Do not hint at one, in either direction. Its preregistered decision rule — a
-  practical band of ±0.0010 ROC-AUC around the converged baseline's 0.9876535381681399 —
-  is restated on slide 7 and in full in `docs/ROADMAP.md`.
+- **Status: Experiment 3 is COMPLETE.** Canonical ROC-AUC 0.9876085411262334, delta
+  −4.499704190652487e-05 versus 0.9876535381681399. Decision: no practically meaningful
+  difference; ImageNet retained. Do not call this equivalence. The preregistered bands are
+  restated on slide 7.
 
 **D4 augmentation (train only)**
 - Random horizontal flip p=0.5, random vertical flip p=0.5, random 90-degree rotation from
@@ -347,32 +351,29 @@ budgeting the transfer-learning phase.
 
 ---
 
-## Slide 7 — What comes next (placeholder)
+## Slide 7 — Dataset normalisation result, then transfer learning
 
-**Status: NOTHING HERE HAS BEEN RUN. No results in this section.**
+**Status: Experiment 3 is measured. Transfer learning has not been run.**
 
-### Preregistered experiment: dataset-specific normalisation
+### Experiment 3 — dataset-specific normalisation
 
-Worth 30 seconds, because it demonstrates method rather than results: the decision rule was
-written down **before** the run, so the outcome cannot be reinterpreted after the fact.
+One variable moved: `data.normalization`, ImageNet → the measured train-only statistics.
+Architecture, split, augmentation, optimiser, schedule, batch size, and seed were
+byte-for-byte the converged baseline's.
 
-- **One variable moves:** `data.normalization`, ImageNet → the measured train-only
-  statistics. Architecture, split, augmentation, optimiser, schedule, batch size, and seed
-  are byte-for-byte the converged baseline's.
-- **Reference:** 0.9876535381681399. `delta` is the new deterministic validation ROC-AUC
-  minus that.
-- **Bands, fixed in advance:** `delta >= +0.0010` adopt for future from-scratch runs;
-  `abs(delta) < 0.0010` no practically meaningful difference, keep ImageNet as the
-  incumbent; `delta <= -0.0010` reject. The continuous delta gets reported either way.
+- **Reference:** 0.9876535381681399. **Measured:** 0.9876085411262334.
+- **Continuous delta: −4.50e-5.**
+- **Preregistered bands:** `delta >= +0.0010` adopt; `abs(delta) < 0.0010` no practical
+  difference, keep ImageNet; `delta <= -0.0010` reject.
+- **Decision: no practically meaningful difference.** ImageNet remains the incumbent.
+  **0.987654 remains the number to beat.**
 - **Say this if anyone calls it a test:** it is a **practical decision threshold, not a
   significance test.** Evaluation jitter (~3e-6) is far below the band, but **training-run
-  variance has never been estimated here** — no experiment has been repeated at a second
-  seed. One seed cannot establish equivalence, and cannot establish a population-level
-  causal effect.
-- **And the scope limit:** it tests normalisation under this one fixed protocol, and it
-  will **not** automatically decide preprocessing for the pretrained ResNets below. A
-  pretrained encoder has its own reason to want the distribution it was trained on.
-- **No prediction is offered.** Dataset-specific normalisation is not assumed to help.
+  variance has never been estimated here**. One seed cannot establish equivalence, and
+  cannot establish a population-level causal effect.
+- **Scope:** this from-scratch protocol only. It does **not** decide preprocessing for the
+  pretrained ResNets below.
+- Best epoch was the final epoch, so no hard architecture ceiling was established.
 
 ### Transfer learning
 
@@ -382,7 +383,7 @@ written down **before** the run, so the outcome cannot be reinterpreted after th
 |---|---|---|---|---|
 | Baseline CNN, 10 epochs | 93,601 | no | 0.979272 | superseded as a reference |
 | **Converged baseline CNN** | 93,601 | no | **0.987654** | **the number to beat** |
-| Same CNN, dataset normalisation | 93,601 | no | _not run_ | implemented and verified; no result exists |
+| Same CNN, dataset normalisation | 93,601 | no | 0.987609 | no practical gain vs 0.987654; ImageNet retained |
 | ResNet18 | _pending_ | ImageNet | _pending_ | |
 | ResNet34 | _pending_ | ImageNet | _pending_ | only if ResNet18 justifies it |
 | EfficientNet-B0 | _pending_ | ImageNet | _pending_ | optional |
@@ -398,8 +399,9 @@ help.
 **Decisions to make before running, each a potential confound**
 - Input resolution: native 96x96 versus upscaling to 224x224, which costs roughly 5.4x the
   compute per image.
-- Normalisation: ImageNet statistics versus the measured dataset statistics — decided here
-  on its own merits, not inherited from the from-scratch experiment above.
+- Normalisation for a pretrained ResNet must be decided from the pretrained model's
+  requirements and a dedicated comparison; it is not inherited from the from-scratch
+  result.
 - Freeze-then-finetune versus full finetuning.
 
 **Constraint:** 7.96 GiB VRAM and 16 GB system RAM. Batch size may need to drop, and if it
@@ -435,8 +437,8 @@ Planned analyses, in the order they will be presented:
 
 ## Slide 9 — Conclusions (partial)
 
-**Status: two of the six lines below are now measured. The rest wait on later
-experiments.**
+**Status: three of the lines below are now measured. Transfer learning, error analysis,
+and the operating point still wait.**
 
 Established by measurement:
 - **A 93,601-parameter CNN trained from scratch reaches validation ROC-AUC 0.987654** on
@@ -446,6 +448,9 @@ Established by measurement:
   schedule, and early stopping together — moved the score from 0.979272 to 0.987654, and
   final-five validation-loss variability fell 19.6x. Both pre-registered hypotheses passed.
   No single one of those three changes can be credited, and early stopping did not fire.
+- **Dataset-specific normalisation did not meet the practical improvement threshold** on
+  this from-scratch protocol (delta −4.50e-5 vs 0.987654). ImageNet is retained. This is
+  not equivalence and does not decide pretrained-ResNet preprocessing.
 
 Still to fill in:
 - Whether ImageNet transfer helps on this domain, and at what compute cost.
@@ -462,10 +467,9 @@ Still to fill in:
   is available.
 - The best epoch was the final epoch, so no hard performance ceiling has been demonstrated
   for this architecture.
-- ImageNet normalisation on a from-scratch model remains an untested confound. The
-  dataset's own statistics have been measured and the controlled experiment is written and
-  verified, but it **has not run**, so nothing may be claimed about the size or the sign of
-  the effect.
+- Dataset-specific vs ImageNet normalisation on this from-scratch protocol: delta −4.50e-5,
+  inside the preregistered ±0.0010 band. ImageNet retained. Not equivalence; training-run
+  variance unknown; does not decide pretrained-ResNet preprocessing.
 - Training-run variance has never been estimated: no experiment has been repeated at a
   second seed.
 - The 0.5 threshold is untuned.
@@ -551,12 +555,13 @@ Likely questions and the measured answers:
   is 3e-6 ROC-AUC.
 - **"Why 96x96 and not 224x224?"** No measured reason to upscale, and it costs about 5.4x
   the compute per image. EDA showed signal across the whole native patch.
-- **"Why did you keep ImageNet normalisation when the dataset statistics differ?"** To keep
-  preprocessing identical between from-scratch and pretrained runs so the comparison is not
-  confounded. It is a declared, untested confound. The dataset's own statistics have since
-  been measured on the training split alone — mean 0.702 / 0.546 / 0.696 — and the
-  controlled one-variable experiment is written, verified, and preregistered with its
-  decision bands. **It has not been run, so there is no answer yet.**
+- **"Why did you keep ImageNet normalisation when the dataset statistics differ?"** They
+  were kept so Experiments 1 and 2 would share preprocessing with the planned pretrained
+  runs. Experiment 3 then tested the dataset statistics under the converged from-scratch
+  protocol: ROC-AUC 0.987609 vs 0.987654, delta −4.50e-5, inside the ±0.0010 band. No
+  practical improvement, so ImageNet stays. That is not equivalence, and it does not
+  decide preprocessing for ImageNet-pretrained ResNets. The statistics themselves were
+  fitted on the training split alone — mean 0.702 / 0.546 / 0.696.
 - **"Didn't computing those statistics leak the validation set?"** No. The ID list came
   from `train_split.csv` only; `val_split.csv` was never opened and the test directory was
   never touched. The frozen statistics are then applied to validation too, which is the

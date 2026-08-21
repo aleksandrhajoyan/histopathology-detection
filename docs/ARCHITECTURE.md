@@ -43,7 +43,10 @@ histopathologic-cancer-detection/
 │   │   ├── baseline_cnn_evaluation.json
 │   │   ├── converged_baseline_cnn_history.csv
 │   │   ├── converged_baseline_cnn_summary.json
-│   │   └── converged_baseline_cnn_evaluation.json
+│   │   ├── converged_baseline_cnn_evaluation.json
+│   │   ├── dataset_normalized_baseline_cnn_history.csv
+│   │   ├── dataset_normalized_baseline_cnn_summary.json
+│   │   └── dataset_normalized_baseline_cnn_evaluation.json
 │   └── submissions/                  [.gitkeep only]
 │
 ├── scripts/                          Entry points
@@ -285,8 +288,9 @@ Tensor [3,96,96] in [0,1]
    ▼
 Tensor [3,96,96]  (lossless permutation; shape and pixel-sum preserved)
    │  Normalize(mean, std) from the preset named by data.normalization
-   │  Experiments 1 and 2 ran "imagenet"; the config currently selects
-   │  "histopathology_train" for the unrun Phase 4. Section 15.
+   │  Experiments 1 and 2 used "imagenet". Experiment 3 used
+   │  "histopathology_train" and did not meet the practical improvement
+   │  threshold; ImageNet remains the incumbent. Section 15.
    ▼
 Tensor [3,96,96] normalised     +    label Tensor [1] float32
    │  DataLoader collate (batch_size 64, num_workers 4)
@@ -802,8 +806,13 @@ and 0 unexpected keys at 93,601 parameters.
 
 ## 15. Normalisation statistics
 
-The input to Phase 4. Measured, versioned, and verified; **no model has been trained on
-them.**
+The input to Phase 4 / Experiment 3. Measured, versioned, and verified. A from-scratch
+`BaselineCNN` was then trained on them (tag `dataset_normalized_baseline_cnn`). Canonical
+deterministic ROC-AUC **0.9876085411262334**, delta **−4.499704190652487e-05** versus
+Experiment 2. **No practically meaningful difference** under the preregistered ±0.0010
+band. ImageNet normalisation remains the incumbent. The project reference remains
+**0.9876535381681399**. This does not determine normalisation for ImageNet-pretrained
+ResNets.
 
 ### Measured values
 

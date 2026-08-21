@@ -11,19 +11,19 @@
 # artifacts -- outputs/metrics/<name>_summary.json and the "config" block inside
 # outputs/checkpoints/<name>_best.pt -- plus this file's history in git.
 #
-# Current experiment: dataset_normalized_baseline_cnn.  STATUS: CONFIGURED, NOT RUN.
-#   Question: for a model trained from scratch, does normalising with this dataset's own
-#   measured channel statistics beat ImageNet statistics? Every result so far used ImageNet
-#   values, chosen to match the pretraining distribution of a backbone that has not been
-#   trained yet, so on a from-scratch network they are an untested confound.
-#   Controlled against converged_baseline_cnn: exactly ONE thing moves -- data.normalization
-#   (imagenet -> histopathology_train). experiment.name changes too, but that is metadata
-#   that only names artifacts; it is not a scientific variable. Architecture, resolution,
-#   split, augmentation, optimizer, learning rate, weight decay, batch size, loss, seed,
-#   scheduler, early stopping, threshold, and the absence of class weighting and pretrained
-#   weights are byte-for-byte what produced converged_baseline_cnn.
-#   Reference to beat: validation ROC-AUC 0.9876535381681399 (deterministic re-evaluation of
-#   converged_baseline_cnn). The decision bands are preregistered in docs/ROADMAP.md.
+# Current experiment: dataset_normalized_baseline_cnn.  STATUS: COMPLETE.
+#   Canonical deterministic ROC-AUC 0.9876085411262334. Delta versus
+#   converged_baseline_cnn (0.9876535381681399): -4.499704190652487e-05.
+#   Preregistered category: no practically meaningful difference (abs(delta) < 0.0010).
+#   ImageNet normalisation retained as the incumbent. Project reference remains
+#   0.9876535381681399. No statistical equivalence or population-level causal claim
+#   is available. One scientific variable moved: data.normalization (imagenet ->
+#   histopathology_train). experiment.name is metadata that names artifacts only.
+#   Architecture, resolution, split, augmentation, optimizer, learning rate, weight
+#   decay, batch size, loss, seed, scheduler, early stopping, threshold, and the
+#   absence of class weighting and pretrained weights were byte-for-byte what produced
+#   converged_baseline_cnn. Decision bands: docs/ROADMAP.md; full record:
+#   docs/EXPERIMENT_LOG.md Experiment 3.
 
 experiment:
   # Artifact prefix and the identity of the run. Every output is named <name>_*, which is
