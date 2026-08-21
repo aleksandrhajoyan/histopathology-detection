@@ -5,10 +5,12 @@ Kaggle [Histopathologic Cancer Detection](https://www.kaggle.com/c/histopatholog
 competition. A patch is labelled positive when tumour tissue is present in its central
 32x32 region.
 
-**Status: pretrained ResNet18 complete.** Best validation ROC-AUC so far: **0.997116**
-(`pretrained_resnet18`, epoch 27 of 30). That figure, not 0.987654, is the current project
-reference. Error analysis, Grad-CAM, and the standalone inference script are not
-implemented yet — see [Status](#status).
+**Status: pretrained ResNet18 complete. Canonical error analysis complete.** Best
+validation ROC-AUC so far: **0.997116** (`pretrained_resnet18`, epoch 27 of 30). That
+figure, not 0.987654, is the current project reference. Error analysis is descriptive of
+the same validation split used to select that epoch — not an independent test, not
+cross-slide evidence, and not proof of shortcut learning. Grad-CAM and the standalone
+inference script are not implemented — see [Status](#status).
 
 ## Dataset
 
@@ -266,6 +268,7 @@ src/
   model.py               BaselineCNN and ResNet18 registry (architecture-only build)
   metrics.py             ROC-AUC, accuracy, precision, recall, F1, confusion matrix
   trainer.py             train/validate loops and checkpoint I/O
+  error_analysis.py      Phase 9 identified batches, gates, figures
   eda_utils.py           helpers for the EDA notebook
 scripts/
   make_split.py          generate the split artifacts
@@ -276,6 +279,8 @@ scripts/
   compute_normalization_stats.py  measure train-only channel statistics
   verify_normalization_stats.py   92 checks on those statistics and the preset
   verify_resnet18.py     Phase 5 ResNet18 construction, init/rebuild, VRAM, subset smoke
+  analyze_errors.py      Phase 9 frozen-checkpoint error analysis
+  verify_error_analysis.py  Phase 9 units, evaluator SHA regression, remainder smoke
 notebooks/01_eda.ipynb   exploratory data analysis
 ```
 
@@ -312,13 +317,23 @@ completed `pretrained_resnet18` run. `evaluate_baseline.py` defaults to
 .\.venv\Scripts\python.exe scripts\evaluate_baseline.py --tag pretrained_resnet18
 ```
 
+Error analysis of the frozen checkpoint (does not train):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\verify_error_analysis.py
+.\.venv\Scripts\python.exe scripts\analyze_errors.py --tag pretrained_resnet18
+```
+
 Checkpoints are written to `outputs/checkpoints/` and are not committed.
 
 ## Status
 
 Done: EDA, deterministic split, verified data pipeline, baseline CNN, converged baseline
-CNN, dataset-specific normalisation (no practical improvement; ImageNet retained), and
-ImageNet-pretrained ResNet18 (practical improvement; new reference **0.997116**).
+CNN, dataset-specific normalisation (no practical improvement; ImageNet retained),
+ImageNet-pretrained ResNet18 (practical improvement; new reference **0.997116**), and
+descriptive error analysis of that model on the model-selection split (398 FN / 484 FP;
+rare low-texture positives were disproportionately difficult; coarse centre/border
+statistics did not separate errors).
 
-Not yet implemented: threshold analysis, error analysis, Grad-CAM, standalone
-`predict.py` inference path, Kaggle submission generation.
+Not yet implemented: threshold analysis, Grad-CAM, standalone `predict.py` inference path,
+Kaggle submission generation.

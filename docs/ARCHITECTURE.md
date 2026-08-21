@@ -35,7 +35,7 @@ histopathologic-cancer-detection/
 │   │   ├── baseline_cnn_best.pt      sha256 8123effd…e44d64b
 │   │   └── converged_baseline_cnn_best.pt
 │   │                                 sha256 bd683b12…2cebfd6e
-│   ├── figures/                      [committed] 01..06 *.png
+│   ├── figures/                      [committed] EDA 01..06 *.png; Phase 9 error_*.png
 │   ├── logs/                         [.gitkeep only]
 │   ├── metrics/                      [committed]
 │   │   ├── baseline_cnn_history.csv
@@ -49,7 +49,9 @@ histopathologic-cancer-detection/
 │   │   ├── dataset_normalized_baseline_cnn_evaluation.json
 │   │   ├── pretrained_resnet18_history.csv
 │   │   ├── pretrained_resnet18_summary.json
-│   │   └── pretrained_resnet18_evaluation.json
+│   │   ├── pretrained_resnet18_evaluation.json
+│   │   ├── pretrained_resnet18_predictions.csv
+│   │   └── pretrained_resnet18_error_summary.json
 │   └── submissions/                  [.gitkeep only]
 │
 ├── scripts/                          Entry points
@@ -60,6 +62,8 @@ histopathologic-cancer-detection/
 │   ├── evaluate_baseline.py
 │   ├── verify_converged_training.py
 │   ├── verify_resnet18.py            Phase 5 construction, init/rebuild, VRAM, subset smoke
+│   ├── analyze_errors.py             Phase 9; frozen-checkpoint error analysis
+│   ├── verify_error_analysis.py      Phase 9 gates, evaluator SHA regression, subset smoke
 │   ├── compute_normalization_stats.py  Phase 4; measures the train-only statistics
 │   └── verify_normalization_stats.py   Phase 4; verifies them and the preset
 │
@@ -73,6 +77,7 @@ histopathologic-cancer-detection/
 │   ├── model.py
 │   ├── metrics.py
 │   ├── trainer.py
+│   ├── error_analysis.py             Phase 9; identified batches, gates, figures; COMPLETE
 │   ├── eda_utils.py
 │   └── predict.py                    Placeholder; standalone inference, NOT implemented
 │
@@ -215,6 +220,18 @@ is what makes the artifact byte-reproducible. The rational final step removes th
   is monotonic) but every threshold-dependent metric would silently break. Returns
   `roc_auc = NaN` rather than raising when only one class is present.
 
+### `src/error_analysis.py`
+Library for Phase 9. No CLI, no training, no ImageNet download, no `apply_initialization`.
+`IdentifiedAnalysisDataset` wraps `HistopathologyDataset` so `id` travels with the batch.
+Gate 0 compares full-split metrics to the committed evaluation JSON. Gate S replays the
+**same original inference batch shape** (configured 64; last remainder 37 on 44,005 rows)
+under `deterministic_cudnn()` and compares by id; batch=1 is diagnostic only. Figures and
+CSV writers live here. Canonical artifacts:
+`outputs/metrics/pretrained_resnet18_predictions.csv` (SHA-256 `5d3a2f1c…2394f4`),
+`outputs/metrics/pretrained_resnet18_error_summary.json` (SHA-256 `158ab4f7…142440`),
+and 11 `outputs/figures/pretrained_resnet18_error_*.png`. Scientific conclusions are in
+`docs/EXPERIMENT_LOG.md` Experiment 5, not here.
+
 ### `src/trainer.py`
 Policy-free loop primitives and checkpoint I/O. Orchestration lives in the scripts.
 
@@ -258,6 +275,8 @@ Not implemented.
 | `evaluate_baseline.py` | Evaluates a saved checkpoint on the validation split under deterministic cuDNN. Trains nothing. | 0 |
 | `verify_converged_training.py` | Smoke test for the scheduler, early stopping, and extended checkpoint. Cleans up its own artifacts unless `--keep`. | 0 / 1 |
 | `verify_resnet18.py` | Phase 5 gates: registry, 1-logit head, no-download rebuild, IMAGENET1K_V1 provenance, checkpoint round-trip, CPU/CUDA, batch-64 VRAM probe, subset smoke. Does not launch the 30-epoch run. | 0 / 1 |
+| `analyze_errors.py` | Phase 9 error analysis of a frozen checkpoint. Ids travel with the batch. Canonical Gate 0 is mandatory on the full split; `--limit-val` is smoke-only and cannot use the canonical tag. Canonical `pretrained_resnet18` run is COMPLETE (Gate 0 and Gate S PASS). | 0 / 1 |
+| `verify_error_analysis.py` | Phase 9 gates: synthetic units, CSV round-trip, CLI refusals, evaluator SHA regression, 257-row remainder smoke. Does not launch the canonical run. | 0 / 1 |
 | `compute_normalization_stats.py` | Measures per-channel mean/std over the fixed training split only and writes `data/train_normalization_stats.json`. Refuses to overwrite without `--force`; `--limit` is debug-only and may not write the canonical path. | 0 / 1 |
 | `verify_normalization_stats.py` | 92 checks: accumulator arithmetic on synthetic pixels, the committed artifact re-derived from its raw integers, preset-to-artifact equality, the incumbent presets, transform ordering, and the D4 policy. Reads no image, builds no model, touches no GPU. | 0 / 1 |
 
@@ -390,9 +409,10 @@ committed `baseline_cnn_history.csv` predates it and has 15 columns.
    predates that key; evaluation then derives kwargs from `config["model"]` through
    `architecture_kwargs`. Never calls `apply_initialization`.
 4. Build the validation Dataset with `build_val_transform` and an unshuffled DataLoader.
-5. Run inference inside `deterministic_cudnn()` — a context manager that saves both cuDNN
-   flags, sets `deterministic=True` / `benchmark=False`, and restores them in a `finally`.
-   These flags are process-wide, so restoring matters.
+5. Run inference inside `deterministic_cudnn()` from `src/utils.py` — a context manager
+   that saves both cuDNN flags, sets `deterministic=True` / `benchmark=False`, and
+   restores them in a `finally`. Error analysis imports the same function. These flags
+   are process-wide, so restoring matters.
 6. Compute metrics; print the confusion matrix, predicted vs actual positive rate, and
    the probability range.
 7. Write `<tag>_evaluation.json` including `"cudnn_deterministic": true`.
@@ -435,7 +455,12 @@ Per experiment `<tag>`:
 - `outputs/metrics/<tag>_history.csv` — per-epoch, rewritten each epoch
 - `outputs/metrics/<tag>_summary.json` — best metric, config, full history
 - `outputs/metrics/<tag>_evaluation.json` — deterministic re-evaluation of the checkpoint
-- `outputs/figures/*.png` — committed
+- `outputs/metrics/<tag>_predictions.csv` — Phase 9 per-sample rows (canonical:
+  `pretrained_resnet18`, SHA-256 `5d3a2f1c…2394f4`)
+- `outputs/metrics/<tag>_error_summary.json` — Phase 9 rates, gates, provenance
+  (canonical SHA-256 `158ab4f7…142440`)
+- `outputs/figures/<tag>_error_*.png` — Phase 9 figures (11 locked stems)
+- `outputs/figures/*.png` — committed, including EDA `01..06`
 
 `.gitignore` excludes `outputs/**`, then re-includes `outputs/figures/`,
 `outputs/figures/**`, `outputs/metrics/`, `outputs/metrics/**`, `outputs/logs/`,
@@ -453,12 +478,17 @@ utils.py        (no internal deps)
    ├── normalization_stats.py -> utils (IMAGE_SIZE, IMAGE_CHANNELS, IMAGE_EXTENSION)
    ├── model.py     (torch; torchvision imported lazily for ResNet18)
    ├── metrics.py   (sklearn only)
-   └── trainer.py   (torch/numpy only)
+   ├── trainer.py   (torch/numpy only)
+   └── error_analysis.py -> dataset, metrics, utils (matplotlib lazy in figure writers)
 
 scripts/train_baseline.py            -> dataset, metrics, model, split, trainer,
                                         transforms, utils
 scripts/evaluate_baseline.py         -> dataset, metrics, model, split, trainer,
                                         transforms, utils
+scripts/analyze_errors.py            -> error_analysis, metrics, model, split, trainer,
+                                        transforms, utils
+scripts/verify_error_analysis.py     -> error_analysis, metrics, utils (+ subprocess to
+                                        evaluate_baseline.py / analyze_errors.py)
 scripts/verify_data_pipeline.py      -> split, utils (+ dataset, transforms lazily)
 scripts/verify_model.py              -> model, utils
 scripts/verify_resnet18.py           -> model, trainer, utils (+ subprocess to
@@ -708,7 +738,7 @@ the single most important reproducibility decision in the repository.
 | Phase | Flags | Set by |
 |---|---|---|
 | **Training** | `cudnn.benchmark = True`, `cudnn.deterministic` left False | `src.utils.set_seed(seed)` — the default `deterministic=False` path |
-| **Evaluation** | `cudnn.deterministic = True`, `cudnn.benchmark = False` | `deterministic_cudnn()` in `scripts/evaluate_baseline.py` |
+| **Evaluation** | `cudnn.deterministic = True`, `cudnn.benchmark = False` | `deterministic_cudnn()` in `src/utils.py` (shared with error analysis) |
 
 Common to both: seed **42** for `random`, `numpy`, `PYTHONHASHSEED`, torch CPU, and all
 CUDA devices. `set_seed(..., deterministic=True)` additionally calls

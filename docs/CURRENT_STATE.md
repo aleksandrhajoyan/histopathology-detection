@@ -14,6 +14,13 @@ re-deriving context. Every number here is measured or read directly from code an
   the commit that introduces it; run `git log -1 --oneline` for its SHA. The three
   `pretrained_resnet18_*` metrics files are tracked in that commit. The checkpoint
   remains git-ignored.
+- **Phase 9 implementation:** `1502df0d3bf271da6bf56d6069a6213e2fb4ed39`
+  (`1502df0`) `Phase 9: Add reproducible error analysis pipeline`
+- **Phase 9 results and documentation:** committed by the revision that contains this file,
+  subject `Phase 9: Record pretrained ResNet18 error analysis`. A file cannot record the
+  hash of the commit that introduces it; run `git log -1 --oneline` for its SHA. The
+  predictions CSV, error-summary JSON, and 11 error-analysis figures are tracked in that
+  commit. The checkpoint remains git-ignored.
 - **Phase 3 implementation commit:** `934afcd2819faaa37a33ba9a564fe010755b7520`
   (`934afcd`) `Phase 3: Add converged baseline training controls`
 - **Phase 3 results and documentation:** `d66e2f50bbdf13fdfd9dba7d945a589cc359e16f`
@@ -96,6 +103,9 @@ The committed baseline is intact: `baseline_cnn_best.pt` still hashes to
 **Phase 4 is COMPLETE and committed.** **Phase 5 is COMPLETE.** The project reference is
 now **0.9971155347841053** (`pretrained_resnet18`, epoch 27).
 
+**Phase 9 — Error analysis is COMPLETE and committed.** Phase 10 Grad-CAM is **NEXT**.
+Phase 8 threshold tuning remains **FUTURE**. Phase 9 was executed before Phase 8 on purpose.
+
 **Phase 3 — Converged Baseline. Status: COMPLETE and committed.**
 
 | Stage | Status |
@@ -140,6 +150,19 @@ superseded it.
 | Deterministic evaluation | **COMPLETE** — byte-identical across two processes |
 | ResNet18 result | **0.9971155347841053** |
 | Commit | **DONE** — this revision, subject `Phase 5: Record pretrained ResNet18 results` |
+
+**Phase 9 — Error analysis. Status: COMPLETE.**
+
+| Stage | Status |
+|---|---|
+| Protocol locked | **COMPLETE** |
+| `deterministic_cudnn` moved to `src/utils.py` | **COMPLETE** — evaluator SHA-256 unchanged |
+| `scripts/analyze_errors.py` + `src/error_analysis.py` | **COMPLETE** |
+| Verification | **COMPLETE** — `scripts/verify_error_analysis.py` exit 0, including evaluator SHA regression and 257-row remainder smoke |
+| Canonical 44,005-patch run | **COMPLETE** — Gate 0 PASS, Gate S same-shape replay PASS |
+| Second `--force` rerun | **COMPLETE** — predictions CSV and error-summary JSON byte-identical |
+| Canonical result | **YES** — descriptive analysis of epoch 27 on the model-selection split |
+| Commit | **DONE** — `1502df0` (implementation) and this revision, subject `Phase 9: Record pretrained ResNet18 error analysis` |
 
 ## 3. Current best result
 
@@ -210,6 +233,49 @@ Checkpoint verification (measured): loads with `weights_only=True` and `strict=T
 `model_kwargs` is `{num_classes: 1}`, `initialization.weights_name` is
 `ResNet18_Weights.IMAGENET1K_V1`, scheduler state present (`T_max=30`, `eta_min=1e-06`,
 `last_epoch=26`).
+
+## 4d. Phase 9 error-analysis artifacts
+
+Descriptive analysis of the **same 44,005 validation patches used to select epoch 27**.
+Not independent confirmation. Not cross-slide evidence. Threshold remains 0.5, untuned.
+No checkpoint was modified.
+
+| Path | Content | Git |
+|---|---|---|
+| `outputs/metrics/pretrained_resnet18_predictions.csv` | per-sample predictions; SHA-256 `5d3a2f1c87dbf0eca5ef1ef1803e809f444f96273f9e0ba746200db72e2394f4` | committed |
+| `outputs/metrics/pretrained_resnet18_error_summary.json` | rates, gates, provenance; SHA-256 `158ab4f7c08d06526187d400cfdd9c476f775e550b26042a731a38bdfb142440` | committed |
+| `outputs/figures/pretrained_resnet18_error_*.png` | 11 locked stems, including within-group-normalised pixel-std | committed |
+
+Gate 0 PASS against `pretrained_resnet18_evaluation.json` (SHA-256 `2bc97976…f9429579`).
+Gate S same-shape replay PASS: ID/label/raw-pixel checksum exact; logit and probability
+deltas 0. Last sentinel original inference batch size = replay batch size = 37.
+Predictions CSV and summary JSON were byte-identical across two canonical `--force`
+reruns. Training/evaluation/checkpoint hashes unchanged
+(`f388fdec…` / `8d04d65e…` / `a5eda590…` / `2bc97976…`).
+
+Headline counts: TN/FP/FN/TP **25698 / 484 / 398 / 17425**. ROC-AUC
+**0.9971155347841053**.
+
+Low-texture negatives: 1,292 (FP=3) vs 24,890 non-LT (FP=481); FP rates 0.0023219814 vs
+0.0193250301; RR 0.1201541. Low-texture negatives were easier for this selected system on
+this split. This does not distinguish shortcut learning from correct recognition of
+genuinely easy empty-background negatives.
+
+Low-texture positives: 21 of 17,823 (FN=12, TP=9), FN rate 12/21 = 0.5714; non-LT 17,802
+(FN=386, TP=17,416), FN rate ≈ 0.02168; descriptive FN RR ≈ 26.35. Low-texture positives
+were extremely rare but disproportionately difficult. n=21 is very small; this was a
+descriptive follow-up to preregistered counts; it does not identify a cause.
+
+Near-threshold (margin cuts 0.0001 / 0.001 / 0.01 / 0.05): 0/0, 4/1, 21/10, 114/57
+samples/errors. Most errors were not immediately adjacent to threshold 0.5. Larger
+threshold movements are Phase 8 and remain untested.
+
+Centre/border: FN vs TP and FP vs TN centre-minus-border distributions overlap and both
+cross zero. Coarse summaries provide no clear separable signature. Do not infer where the
+network attends (Phase 10).
+
+Galleries: four deterministic ranked prefixes (confident FN/FP, boundary FN/FP). No
+manual selection. No TP/TN “representative” gallery.
 
 ## 5. Protocol that produced the current best result
 
@@ -331,16 +397,19 @@ are not attributed to normalisation.
 Phase 5 is complete. New project reference: **0.9971155347841053**. This is a
 **system-level** improvement, not an isolated pretraining or architecture effect.
 
+**Phase 9 is COMPLETE.** Descriptive error analysis of epoch 27 on the model-selection
+split. It is not independent confirmation, not cross-slide evidence, not a significance
+test, not threshold tuning, and not proof of shortcut learning or spatial reliance.
+
 **Locked order. No new training experiments.**
 
-1. Error analysis on `pretrained_resnet18` (Phase 9): FP/FN and hardest examples,
-   confidence distributions, low-texture shortcut hypothesis, central 32x32 vs context,
-   reproducible per-sample prediction artifact.
-2. Grad-CAM (Phase 10) after error analysis.
-3. Threshold tuning (Phase 8) only after a clinical objective / error-cost is chosen.
-4. **ResNet34 is deferred.** Experiment 4 already produced a large system gain. The
-   epoch-27 plateau does not prove a capacity limit. Extra depth is currently less
-   informative than error analysis.
+1. Grad-CAM (Phase 10) — **NEXT.** Use the deterministic Phase 9 gallery IDs. Do not
+   infer attention from Phase 9 centre/border statistics.
+2. Threshold tuning (Phase 8) only after a clinical objective / error-cost is chosen.
+   Phase 9 was executed first on purpose. Most errors were not immediately adjacent to
+   0.5; that does not mean threshold movement cannot help.
+3. **ResNet34 is deferred.** Extra depth is currently less informative than spatial
+   analysis of the ResNet18 system.
 
 No training may start without approval. The Kaggle test set remains unused.
 
@@ -515,11 +584,15 @@ evaluation JSON.
   been repeated at a second seed, so the run-to-run spread of validation ROC-AUC is
   unknown. This remains the main limitation of the single-seed Phase 4 comparison.
 - **The threshold is untuned.** The recall gain (0.839 -> 0.922) is a by-product of better
-  ranking, not of a chosen operating point. Threshold selection is its own phase and must
-  use validation only.
-- **Shortcut-learning risk (HYPOTHESIS, untested):** the low-texture negative population
-  found in EDA may permit a "blank background -> negative" shortcut. Deferred to error
-  analysis.
+  ranking, not of a chosen operating point. Threshold selection is its own phase (Phase 8)
+  and must use validation only. Phase 9 found most errors were not immediately adjacent to
+  0.5; that does not claim larger threshold movements cannot help.
+- **Shortcut-learning risk is not proven.** On this split, low-texture negatives were
+  easier for the selected system (FP RR 0.1201541). That does not distinguish shortcut
+  learning from correct recognition of genuinely easy empty-background negatives.
+  Low-texture positives were extremely rare (21/17,823) but disproportionately difficult
+  (12/21 FN; descriptive FN RR ≈ 26.35). n=21 is very small; that follow-up is not a
+  cause identification.
 - **Validation performance is not Kaggle test performance.** The test set has never been
   touched.
 

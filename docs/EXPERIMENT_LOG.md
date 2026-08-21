@@ -1094,3 +1094,185 @@ caused the gain. Those variables moved together.
 .\.venv\Scripts\python.exe scripts\train_baseline.py
 .\.venv\Scripts\python.exe scripts\evaluate_baseline.py --tag pretrained_resnet18
 ```
+
+---
+
+## Experiment 5 — Descriptive error analysis of `pretrained_resnet18` (Phase 9)
+
+**Status:** COMPLETE
+**Tag:** `pretrained_resnet18` (frozen checkpoint; no training, no threshold tuning)
+**Objective:** Characterise errors of the selected system on the same validation split
+used to select epoch 27.
+
+### Scope limitation
+
+Every conclusion below is descriptive analysis of that model-selection split. It is
+**not** independent confirmation, **not** cross-slide evidence, **not** a significance
+test, **not** threshold tuning, **not** proof of shortcut learning, and **not** proof of
+spatial reliance.
+
+### Canonical model and error counts
+
+| Item | Value |
+|---|---|
+| Model | `pretrained_resnet18`, epoch 27 |
+| Validation ROC-AUC | **0.9971155347841053** |
+| Threshold | 0.5, untuned |
+| TN / FP / FN / TP | **25698 / 484 / 398 / 17425** |
+| n | 44,005 |
+
+Gate 0 PASS against `outputs/metrics/pretrained_resnet18_evaluation.json`.
+
+### Low-texture negatives (preregistered split inside label=0)
+
+Cutoff: `pixel_std < 20` on full uint8 RGB.
+
+| Group | n | FP | FP rate |
+|---|---|---|---|
+| Low-texture negatives | 1,292 | 3 | 0.0023219814 |
+| Non-low-texture negatives | 24,890 | 481 | 0.0193250301 |
+
+FP risk ratio **0.1201541** (finite).
+
+**Allowed wording:** Low-texture negatives were easier for this selected system on this
+split. **Immediate qualifier:** this does not distinguish shortcut learning from correct
+recognition of genuinely easy empty-background negatives.
+
+### Low-texture positives (descriptive follow-up to preregistered counts)
+
+| Group | n | FN | TP | FN rate |
+|---|---|---|---|---|
+| Low-texture positives | 21 of 17,823 | 12 | 9 | 12/21 = 0.5714 |
+| Non-low-texture positives | 17,802 | 386 | 17,416 | 386/17,802 ≈ 0.02168 |
+
+Descriptive FN risk ratio ≈ **26.35** (finite). Totals reconcile: 12+386=398 FN;
+9+17,416=17,425 TP.
+
+**Allowed wording:** Low-texture positives were extremely rare but disproportionately
+difficult.
+
+**Qualifiers:** n=21 is very small. These rates are a descriptive follow-up to the
+preregistered low-texture counts, not a significance test. They do not identify shortcut
+learning, unusual morphology, annotation effects, or context as the cause.
+
+### Near-threshold
+
+| margin < | n samples | n errors |
+|---|---|---|
+| 0.0001 | 0 | 0 |
+| 0.001 | 4 | 1 |
+| 0.01 | 21 | 10 |
+| 0.05 | 114 | 57 |
+
+**Only this sentence:** Most errors were not immediately adjacent to threshold 0.5.
+Do **not** claim that threshold tuning cannot help. Larger threshold movements are
+Phase 8 and remain untested.
+
+### Centre / border
+
+FN and TP centre-minus-border distributions overlap and both cross zero. FP and TN
+distributions also overlap. Coarse intensity/texture summaries provide no clear
+separable centre/border signature. Do **not** infer where the network attends. That
+remains Phase 10 Grad-CAM.
+
+### Galleries
+
+All four galleries are deterministic ranked prefixes of N=16, ordered by margin then id.
+No manual selection. No TP/TN “representative” gallery.
+
+- confident FN
+- confident FP
+- boundary FN
+- boundary FP
+
+### Reproducibility
+
+- Gate 0 PASS (in-memory and CSV round-trip).
+- Gate S same-shape replay PASS: ID/label/raw-pixel checksum exact; logit and
+  probability absolute deltas 0. Configured batch size 64; last sentinel original
+  inference batch size = replay batch size = **37**. Batch=1 forwards are diagnostic
+  only (different batch shapes may select different deterministic cuDNN kernels).
+- Predictions CSV byte-identical across two canonical `--force` runs,
+  SHA-256 `5d3a2f1c…2394f4`.
+- Error-summary JSON byte-identical across those two runs, SHA-256 `158ab4f7…142440`.
+- Evaluation JSON, training summary, history, and checkpoint hashes unchanged.
+  Evaluation SHA-256 `2bc97976…f9429579`. Checkpoint SHA-256 `f388fdec…0f052dcf`.
+- 11 figures under `outputs/figures/pretrained_resnet18_error_*.png`. Pixel-std figure
+  uses within-group fractions (FN/TP each sum to 1; FP/TN each sum to 1) so class
+  imbalance does not hide the error distributions. Cutoff at 20 retained.
+- No checkpoint modification.
+
+### Commands (analysis only; do not train)
+
+```powershell
+.\.venv\Scripts\python.exe scripts\verify_error_analysis.py
+.\.venv\Scripts\python.exe scripts\analyze_errors.py --tag pretrained_resnet18
+```
+
+`--limit-val` cannot be combined with `--tag pretrained_resnet18`.
+
+#### Comparison against Experiment 2 and the decision rule
+
+Both columns are deterministic re-evaluations of a saved checkpoint on the same 44,005
+validation patches at threshold 0.5.
+
+| Metric | Experiment 2 (`BaselineCNN`) | Experiment 4 (pretrained ResNet18) |
+|---|---|---|
+| ROC-AUC | 0.9876535381681399 | **0.9971155347841053** |
+| val_loss | 0.136952 | 0.076872 |
+| Accuracy | 0.950983 | 0.979957 |
+| Precision | 0.955725 | 0.972974 |
+| Recall | 0.921674 | 0.977669 |
+| F1 | 0.938391 | 0.975316 |
+| Confusion (tn/fp/fn/tp) | 25,421 / 761 / 1,396 / 16,427 | 25,698 / 484 / 398 / 17,425 |
+| False negatives | 1,396 | **398** |
+| False positives | 761 | 484 |
+| Predicted positive rate | 39.06% | 40.70% (true 40.50%) |
+
+**delta = 0.9971155347841053 − 0.9876535381681399 = +0.009461996615965362**
+
+**Decision: practical improvement**, because `delta >= +0.0010`. This system is adopted as
+the **new project reference**. Canonical ROC-AUC **0.9971155347841053**.
+
+ROC-AUC's distance from 1.0 fell from 0.0123464618318601 to 0.0028844652158947 — about
+**76.6% of the remaining gap closed** by the combined system change.
+
+This is not a significance test, not a population-level causal effect, and **not**
+evidence that pretraining, ResNet architecture, or the 1e-4 learning rate specifically
+caused the gain. Those variables moved together.
+
+#### Conclusions
+
+1. Under the locked Phase 5 protocol, ImageNet-pretrained ResNet18 reached deterministic
+   validation ROC-AUC **0.9971155347841053**, a continuous delta of **+0.00946** versus
+   Experiment 2, above the preregistered +0.0010 band.
+2. **The project reference is now 0.9971155347841053.** Later comparisons use this number,
+   not 0.9876535381681399 and not 0.97927192701084.
+3. Best epoch was 27 of 30. Training-time ROC-AUC over epochs 27-30 was 0.997115, 0.997094,
+   0.997107, 0.997107. That is a late plateau of this run, **not** a proven architecture
+   ceiling.
+4. Early stopping did not fire. Patience 7 remains untested as a stopping path.
+5. The Kaggle test set was never touched. The threshold remains untuned.
+
+#### Limitations
+- System comparison only. Architecture, parameter count, ImageNet initialisation, peak LR,
+  `eta_min`, and the absence of BaselineCNN dropout all moved.
+- Single seed. Training-run variance has never been estimated in this project.
+- No slide/patient metadata exists; the random patch split may produce an optimistic
+  validation estimate and does not measure independent cross-slide generalisation.
+- Best epoch was not the final epoch, but a hard capacity ceiling was not demonstrated.
+- Validation performance is not Kaggle test performance.
+
+#### Artifacts
+| Path | Notes |
+|---|---|
+| `outputs/checkpoints/pretrained_resnet18_best.pt` | git-ignored; SHA-256 `f388fdec…0f052dcf` |
+| `outputs/metrics/pretrained_resnet18_history.csv` | 30 rows x 16 columns; SHA-256 `8d04d65e…0fca19e1` |
+| `outputs/metrics/pretrained_resnet18_summary.json` | SHA-256 `a5eda590…4e643839` |
+| `outputs/metrics/pretrained_resnet18_evaluation.json` | canonical deterministic metrics; SHA-256 `2bc97976…f9429579` |
+
+### Commands
+```powershell
+.\.venv\Scripts\python.exe scripts\train_baseline.py
+.\.venv\Scripts\python.exe scripts\evaluate_baseline.py --tag pretrained_resnet18
+```

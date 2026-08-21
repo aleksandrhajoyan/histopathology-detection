@@ -415,37 +415,43 @@ pretraining caused it. One seed is not a significance test.
 
 ---
 
-## Slide 8 — Error Analysis (placeholder)
+## Slide 8 — Error Analysis
 
-**Status: NOT STARTED. No results.**
+**Status: measured. Descriptive analysis of the same validation split used to select
+epoch 27.** Not independent confirmation, not cross-slide evidence, not a significance
+test, not threshold tuning, not proof of shortcut learning, and not proof of spatial
+reliance. Threshold remains **0.5, untuned**.
 
-Planned analyses, in the order they will be presented:
+**Three headlines only:**
+- **398 FN / 484 FP** on 44,005 patches (`pretrained_resnet18`, ROC-AUC
+  0.9971155347841053; TN/TP 25,698 / 17,425).
+- **Rare low-texture positives were disproportionately difficult.** 21 of 17,823
+  positives have `pixel_std < 20`; 12/21 were FN (rate 0.5714 vs ≈ 0.02168 among the
+  other positives). n=21 is very small. Descriptive follow-up, not a cause.
+- **Coarse centre/border statistics did not separate errors.** FN vs TP and FP vs TN
+  centre-minus-border distributions overlap and both cross zero. Do not infer where the
+  network attends — that is Phase 10 Grad-CAM.
 
-- **False positives:** what do they look like, and do they share pixel statistics?
-- **False negatives:** the clinically expensive error. The current best model
-  (`pretrained_resnet18`) makes **398** of them against 484 false positives at threshold
-  0.5 — down from the converged CNN's 1,396 and the 10-epoch baseline's 2,868 —
-  so this is where the analysis has to start, on the converged checkpoint.
-- **Shortcut test (HYPOTHESIS, untested):** do errors concentrate in the low-texture
-  negative population found in EDA? That would be evidence for a "blank background ->
-  negative" shortcut rather than learned tumour morphology.
-- **Confidence histogram:** distribution of predicted probability, split by correct and
-  incorrect, plus hardest examples ranked by margin. The baseline already shows the
-  relevant fragility — 12 validation patches sit within 0.001 of the threshold.
-- **Grad-CAM visualisation:** overlays for true positives, false positives, and false
-  negatives. Specifically, does attention fall inside the labelled central 32x32 region?
-  Note in advance: EDA found signal spread across the whole patch, so attention outside
-  the centre would **not** by itself indicate a defect.
-- **Threshold trade-off:** ROC and precision-recall curves, F1-optimal and Youden
-  thresholds, and a stated operating point with a clinical rationale — moving off the
-  arbitrary 0.5. Thresholds are selected on **validation only, never on test.**
+**Figures on this slide (two, not eleven):**
+1. `outputs/figures/pretrained_resnet18_error_pixel_std_by_label.png` — within-group
+   fractions so FN/FP are visible; cutoff at 20.
+2. `outputs/figures/pretrained_resnet18_error_gallery_fn_confident.png` — deterministic
+   ranked prefix of 16 confident FN. No manual selection.
+
+**If asked, not on the slide:**
+- Low-texture negatives were easier on this split (FP 3/1,292 vs 481/24,890; RR 0.120).
+  That does **not** distinguish shortcut learning from genuinely easy empty-background
+  negatives.
+- Most errors were not immediately adjacent to 0.5 (margin <0.05: 114 samples, 57 errors).
+  Larger threshold movements are Phase 8 and remain untested.
+- Four galleries exist (confident/boundary × FN/FP). No TP/TN “representative” gallery.
 
 ---
 
-## Slide 9 — Conclusions (partial)
+## Slide 9 — Conclusions
 
-**Status: four of the lines below are now measured. Error analysis and the operating
-point still wait.**
+**Status: training results and descriptive error analysis are measured. The operating
+point and Grad-CAM still wait.**
 
 Established by measurement:
 - **A 93,601-parameter CNN trained from scratch reaches validation ROC-AUC 0.987654** on
@@ -462,10 +468,13 @@ Established by measurement:
   (epoch 27 of 30, 73.62 min, 1,688 MiB). Delta vs 0.987654 is **+0.009462**, above
   +0.0010. Adopted as the new project reference. Architecture, pretraining, and LR moved
   together; this does **not** isolate a cause.
+- **On that selected system, 398 FN and 484 FP remain at untuned 0.5.** Rare low-texture
+  positives were disproportionately difficult (12/21 FN). Coarse centre/border summaries
+  did not separate errors. This is the model-selection split, not a new test.
 
 Still to fill in:
-- What the model gets wrong, and whether it relies on the blank-background shortcut.
-- The chosen operating point and its clinical rationale.
+- Grad-CAM on the deterministic Phase 9 gallery IDs (Phase 10, next).
+- The chosen operating point and its clinical rationale (Phase 8; waits for an error-cost).
 - Whether additional depth (ResNet34) is worth it.
 - What would be done next with more compute.
 
@@ -483,7 +492,9 @@ Still to fill in:
   variance unknown; does not decide pretrained-ResNet preprocessing.
 - Training-run variance has never been estimated: no experiment has been repeated at a
   second seed.
-- The 0.5 threshold is untuned.
+- The 0.5 threshold is untuned. Phase 9: most errors were not immediately adjacent to it;
+  larger movements remain untested (Phase 8).
+- Error analysis is of the model-selection split, not a held-out confirmation set.
 
 ---
 
@@ -558,7 +569,18 @@ Likely questions and the measured answers:
 - **"Is your validation trustworthy?"** It may be optimistic. There is no patient or slide
   identifier in this dataset, so whether same-slide patches span the split cannot be
   checked, and the split does not measure independent cross-slide generalisation. No
-  cross-slide claim is made, and no grouping was invented.
+  cross-slide claim is made, and no grouping was invented. Phase 9 analysed that same
+  split; it is not a second confirmation set.
+- **"Did you prove a blank-background shortcut?"** No. Low-texture negatives were easier
+  for this selected system on this split (FP 3/1,292 vs 481/24,890). That does not
+  distinguish shortcut learning from correct recognition of genuinely easy
+  empty-background negatives. Low-texture positives were rare (21/17,823) and
+  disproportionately FN (12/21). n=21 is too small for a cause claim.
+- **"Should you just move the 0.5 threshold?"** Most errors were not immediately adjacent
+  to 0.5. Larger movements are Phase 8, need a clinical error-cost, and remain untested.
+  Do not claim they cannot help.
+- **"Where does the network look?"** Unknown. Centre/border intensity summaries overlap.
+  That question is Phase 10 Grad-CAM on the locked gallery IDs.
 - **"Are your numbers reproducible?"** Reported metrics are re-computed from the saved
   checkpoint under deterministic cuDNN and were verified byte-identical across repeated
   processes: **three** for the baseline's evaluation, **two** for the converged

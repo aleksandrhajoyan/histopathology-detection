@@ -10,7 +10,8 @@ Phases are ordered. Every phase carries exactly one status marker:
 
 Phase numbers were resequenced in this revision to insert the normalisation experiment and
 to place threshold tuning before error analysis. This file is the authority on current
-numbering.
+numbering. **Execution order is not the number order:** Phase 9 was intentionally completed
+before Phase 8. Threshold work remains FUTURE pending a clinical operating objective.
 
 ---
 
@@ -306,33 +307,67 @@ only.
 ## Phase 8 — Threshold tuning experiment — FUTURE
 
 - **Objective:** Move from the arbitrary 0.5 operating point to a justified one.
-- **Constraint:** starts only after a clinical objective / error-cost is chosen.
-  Thresholds are selected on validation only, **never** on test.
+- **Status: FUTURE.** Phase 9 was completed first on purpose. This phase still waits for a
+  clinical operating objective / error-cost. It is not started.
+- **Constraint:** starts only after that objective is chosen. Thresholds are selected on
+  validation only, **never** on test.
+- **Near-threshold fact from Phase 9 (not a Phase 8 result):** most errors were not
+  immediately adjacent to threshold 0.5. That does **not** claim that threshold movement
+  cannot help; larger movements remain untested.
 - **Deliverables:** ROC and precision-recall curves; F1-optimal and Youden thresholds; a
   stated operating point with its clinical rationale.
 
-## Phase 9 — Error analysis — NEXT
+## Phase 9 — Error analysis — COMPLETED
 
 - **Objective:** Characterise what the current best model (`pretrained_resnet18`) gets
-  wrong, not just how often. For the presentation this is more valuable than another
-  architecture row.
+  wrong, not just how often.
+- **Status: COMPLETED.** Canonical 44,005-patch analysis of epoch 27. Gate 0 PASS. Gate S
+  same-shape replay PASS. Predictions CSV and error-summary JSON were byte-identical across
+  two `--force` reruns. Evaluation, training, and checkpoint hashes were unchanged.
+- **Order:** executed **before** Phase 8. Numbering is unchanged.
 - **Target checkpoint:** `outputs/checkpoints/pretrained_resnet18_best.pt`, epoch 27.
-- **Planned analyses:** FP/FN and hardest examples by margin; confidence distributions;
-  whether errors concentrate in the low-texture negative population identified in EDA
-  (shortcut HYPOTHESIS, untested); central 32x32 labelled region vs surrounding context;
-  a reproducible per-sample prediction artifact.
-- **Deliverables:** figures, a written analysis, a presentation section, and the
-  per-sample artifact.
-- **Constraint:** validation split only. The Kaggle test set remains unused.
+  ROC-AUC **0.9971155347841053**. Confusion at untuned threshold 0.5:
+  TN/FP/FN/TP **25698 / 484 / 398 / 17425**.
+- **Scope (every conclusion):** descriptive analysis of the **same validation split used
+  to select epoch 27**. It is not independent confirmation, not cross-slide evidence, not a
+  significance test, not threshold tuning, not proof of shortcut learning, and not proof of
+  spatial reliance.
+- **Low-texture negatives:** 1,292 LT negatives (FP=3) vs 24,890 non-LT (FP=481). FP rates
+  0.0023219814 vs 0.0193250301; risk ratio 0.1201541. Allowed wording: “Low-texture
+  negatives were easier for this selected system on this split.” Immediate qualifier:
+  this does not distinguish shortcut learning from correct recognition of genuinely easy
+  empty-background negatives.
+- **Low-texture positives:** 21 of 17,823 (FN=12, TP=9); FN rate 12/21 = 0.5714. Non-LT
+  positives 17,802 (FN=386, TP=17,416); FN rate ≈ 0.02168. Descriptive FN risk ratio
+  ≈ 26.35. “Low-texture positives were extremely rare but disproportionately difficult.”
+  n=21 is very small; this was a descriptive follow-up to preregistered counts; it does
+  not identify shortcut learning, unusual morphology, annotation effects, or context as
+  the cause.
+- **Near-threshold:** margin <0.0001: 0/0; <0.001: 4/1; <0.01: 21/10; <0.05: 114/57.
+  “Most errors were not immediately adjacent to threshold 0.5.”
+- **Centre/border:** FN vs TP and FP vs TN centre-minus-border distributions overlap and
+  both cross zero. Coarse intensity/texture summaries provide no clear separable
+  centre/border signature. Do not infer where the network attends.
+- **Galleries:** four deterministic ranked prefixes only (confident FN, confident FP,
+  boundary FN, boundary FP). No manual selection. No TP/TN “representative” gallery.
+- **Artifacts:** `outputs/metrics/pretrained_resnet18_predictions.csv` SHA-256
+  `5d3a2f1c…2394f4`; `outputs/metrics/pretrained_resnet18_error_summary.json` SHA-256
+  `158ab4f7…142440`; 11 figures `outputs/figures/pretrained_resnet18_error_*.png`. No
+  checkpoint modification.
+- **Next analysis:** Phase 10 Grad-CAM, using the deterministic gallery IDs from this
+  phase.
 
-## Phase 10 — Grad-CAM — FUTURE
+## Phase 10 — Grad-CAM — NEXT
 
 - **Objective:** Visual evidence of where the network attends, and specifically whether
   attention falls inside the labelled central 32x32 region.
+- **Status: NEXT.** The next analysis step after Phase 9. Not started.
+- **Input:** the four deterministic Phase 9 gallery ID lists (confident/boundary FN and
+  FP). Do not replace them with a manual selection.
 - **Note:** EDA found signal spread across the whole patch, so attention outside the centre
-  would not by itself indicate a defect.
-- **Deliverables:** Grad-CAM overlays for true positives, false positives, and false
-  negatives; presentation figures.
+  would not by itself indicate a defect. Phase 9 centre/border statistics are **not**
+  spatial-attention evidence.
+- **Deliverables:** Grad-CAM overlays for the locked gallery IDs; presentation figures.
 
 ## Phase 11 — Standalone inference (`src/predict.py`) — FUTURE
 
