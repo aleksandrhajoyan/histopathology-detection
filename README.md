@@ -5,9 +5,11 @@ Kaggle [Histopathologic Cancer Detection](https://www.kaggle.com/c/histopatholog
 competition. A patch is labelled positive when tumour tissue is present in its central
 32x32 region. The selected system is ImageNet-pretrained ResNet18, fully fine-tuned at
 native 96x96: canonical validation ROC-AUC **0.997116** on a fixed 44,005-patch split.
-That number is a system-level result on a random patch split that may be optimistic. It
-is not independent cross-slide evidence, not Kaggle test performance, and not clinical
-deployment. Protocol and per-epoch history: `docs/EXPERIMENT_LOG.md`. Module contracts:
+A frozen late Kaggle submit of that same checkpoint scored **0.9572** public and
+**0.9311** private ROC-AUC. The validation number is a system-level result on a random
+patch split that may be optimistic. It is not independent cross-slide evidence and not
+clinical deployment. The Kaggle scores were not used for model selection or threshold
+tuning. Protocol and per-epoch history: `docs/EXPERIMENT_LOG.md`. Module contracts:
 `docs/ARCHITECTURE.md`.
 
 ## Contents
@@ -93,16 +95,18 @@ system-level comparison, not a pretraining-only or architecture-only effect.
 
 ## Experiments and results
 
-All figures below are **validation** metrics on the 44,005 held-out patches, from
-re-evaluating a saved checkpoint under deterministic cuDNN. None is Kaggle test
-performance. Selection metric: ROC-AUC (threshold-free).
+All figures below except the Kaggle late-submit row are **validation** metrics on the
+44,005 held-out patches, from re-evaluating a saved checkpoint under deterministic
+cuDNN. Selection metric: ROC-AUC (threshold-free). The Kaggle test set was not used to
+pick the epoch or the threshold.
 
 | Experiment | ROC-AUC | Decision |
 |---|---|---|
 | Initial BaselineCNN (10 epochs, constant LR) | 0.979272 | under-trained reference |
 | Converged BaselineCNN (30 epochs, cosine, patience 7) | 0.987654 | from-scratch reference |
 | Dataset-specific normalisation (same protocol) | 0.987609 | no practical improvement; ImageNet retained |
-| **Pretrained ResNet18 (epoch 27 of 30)** | **0.997116** | **selected project reference** |
+| **Pretrained ResNet18 (epoch 27 of 30), validation** | **0.997116** | **selected project reference** |
+| Same checkpoint, Kaggle late submit (public / private) | 0.9572 / 0.9311 | frozen external score; not used for selection |
 
 The 10-epoch run was not an architecture ceiling: holding the network and data pipeline
 fixed and changing the combined training protocol moved ROC-AUC from 0.979272 to 0.987654.
@@ -134,6 +138,22 @@ Confusion at threshold 0.5 (n=44,005):
 Predicted-positive rate 40.70% against a true rate of 40.50%. Full records:
 `docs/EXPERIMENT_LOG.md` Experiments 1–4;
 `outputs/metrics/pretrained_resnet18_evaluation.json`.
+
+### Kaggle late submission
+
+After the checkpoint was frozen, `scripts/generate_submission.py` scored all **57,458**
+unlabelled `test/` patches (batch 64, ImageNet val transform, deterministic cuDNN,
+**39.9 s**). The CSV stores positive-class **probabilities**, not 0/1 at 0.5. Dummy
+labels in `sample_submission.csv` were ignored. No local test metric exists.
+
+Kaggle returned ROC-AUC **0.9572** (public) and **0.9311** (private), status Complete
+(after deadline). The official final-score checkbox was disabled because the contest had
+ended. The CSV is git-ignored (`outputs/submissions/pretrained_resnet18_submission.csv`).
+
+The drop from validation 0.997116 is consistent with an optimistic random patch split
+and a different test distribution. It does **not** prove slide-level leakage, and it
+was **not** used to change the checkpoint or the threshold. Record:
+`docs/EXPERIMENT_LOG.md` Experiment 8.
 
 ## Error analysis
 
@@ -230,7 +250,7 @@ byte-identical to validation batch-64/37 scores.
 ## Reproducibility and fresh-clone limitations
 
 - **Not committed:** raw images, `train_labels.csv`, `sample_submission.csv`, split CSV
-  caches, and **all checkpoints** (`*.pt`). This is deliberate.
+  caches, **all checkpoints** (`*.pt`), and Kaggle submission CSVs. This is deliberate.
 - **Committed:** metrics JSON/CSV, figures, provenance (`data/*.json`), source, and this
   README. Those artifacts let a reader inspect recorded results without retraining.
 - A fresh clone **cannot** run evaluation or inference without a local checkpoint. Obtain
@@ -298,6 +318,12 @@ Error-analysis and Grad-CAM **canonical** regenerations are overwrite-protected.
 committed artifacts; do not treat `analyze_errors.py` or
 `generate_gradcam.py --mode canonical` as quick start.
 
+Kaggle submission CSV (git-ignored; overwrites refused without `--force`):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\generate_submission.py
+```
+
 Optional split generation (refuses overwrite without `--force`):
 
 ```powershell
@@ -309,12 +335,13 @@ Optional split generation (refuses overwrite without `--force`):
 ```
 configs/config.yaml      current experiment hyperparameters
 src/                     importable library (no CLI)
-scripts/                 entry points, including predict.py
+scripts/                 entry points, including predict.py and generate_submission.py
 notebooks/01_eda.ipynb   exploratory data analysis
 data/                    committed provenance JSON; split CSVs are regenerable
 outputs/metrics/         committed evaluation, error, and Grad-CAM tables
 outputs/figures/         committed EDA, error, and Grad-CAM figures
 outputs/checkpoints/     git-ignored *.pt
+outputs/submissions/     git-ignored Kaggle CSVs
 docs/                    ROADMAP, CURRENT_STATE, ARCHITECTURE, EXPERIMENT_LOG
 ```
 
@@ -326,7 +353,9 @@ training entry point, `scripts/train_baseline.py`.
 - No patient, slide, or WSI metadata. The random patch split **may be optimistic** and
   does not measure independent cross-slide generalisation. No such claim is made.
 - Error analysis and Grad-CAM used the **model-selection** split, not a new test.
-- The Kaggle test set was never used for selection, tuning, or scientific conclusions.
+- The Kaggle test set was **not** used for selection, tuning, or any scientific decision.
+  A frozen late submit of epoch 27 scored **0.9572** public and **0.9311** private
+  ROC-AUC. That is an external score, not a new project reference.
 - Threshold 0.5 is untuned and is **not** claimed optimal. Most errors were not
   immediately adjacent to it; larger movements remain untested pending an explicit
   clinical error-cost.
@@ -337,7 +366,7 @@ training entry point, `scripts/train_baseline.py`.
 - ResNet18's gain is a **system** result. Do not attribute it to pretraining,
   architecture, or learning rate alone.
 
-**Project state.** Phases 0–10 are complete. Optional MLOps is future work only if
-submission requires it. Threshold analysis is unnumbered future work. ResNet34 remains
-deferred. EfficientNet-B0 remains optional. Kaggle submission generation is not
-implemented.
+**Project state.** Phases 0–10 are complete. Kaggle submission generation for the frozen
+ResNet18 is implemented; the CSV is git-ignored. Optional remaining MLOps (linters, a
+test suite) is future work only if submission requires it. Threshold analysis is
+unnumbered future work. ResNet34 remains deferred. EfficientNet-B0 remains optional.

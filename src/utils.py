@@ -100,6 +100,10 @@ class ProjectPaths:
         return self.root / "outputs" / "metrics"
 
     @property
+    def submissions_dir(self) -> Path:
+        return self.root / "outputs" / "submissions"
+
+    @property
     def config_file(self) -> Path:
         return self.root / "configs" / "config.yaml"
 
@@ -134,7 +138,12 @@ class ProjectPaths:
             )
 
     def ensure_output_dirs(self) -> None:
-        for directory in (self.data_dir, self.figures_dir, self.logs_dir):
+        for directory in (
+            self.data_dir,
+            self.figures_dir,
+            self.logs_dir,
+            self.submissions_dir,
+        ):
             directory.mkdir(parents=True, exist_ok=True)
 
 

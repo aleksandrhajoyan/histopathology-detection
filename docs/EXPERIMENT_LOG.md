@@ -1476,8 +1476,8 @@ Model scores are not calibrated clinical probabilities. The threshold is taken f
 checkpoint and is not claimed optimal. Batch-size-1 scores need not be byte-identical to
 validation batch-64/37 scores. The model receives the full 96×96 patch. This is
 classification, not segmentation or a causal explanation. No patient/slide-independent
-generalisation claim. No Kaggle test performance claim. Not deployment-ready clinical
-software.
+generalisation claim. Experiment 7 did not score the Kaggle test set. Not
+deployment-ready clinical software.
 
 ### Usage
 
@@ -1491,3 +1491,77 @@ Arguments: positional image path; `--checkpoint`; `--device {auto,cpu,cuda}`; `-
 ### Artifacts
 
 None. No new model result. No experiment metric. No output file.
+
+---
+
+## Experiment 8 — Frozen Kaggle late submission
+
+**Status:** COMPLETE (local generation measured; Kaggle scores transcribed from the
+platform UI).
+**Objective:** Score the unlabelled competition `test/` set with the already-selected
+`pretrained_resnet18` checkpoint and record the late-submit ROC-AUC. Not model
+selection. Not threshold tuning.
+
+### Protocol
+
+- Checkpoint: `outputs/checkpoints/pretrained_resnet18_best.pt`, SHA-256
+  `f388fdec7cfea69c05fd30b24b2164edb1a9d16cce1302776c3285a50f052dcf`, epoch **27**,
+  ImageNet validation transform, batch size **64** (checkpoint value), deterministic
+  cuDNN, `torch.inference_mode()`.
+- Id order taken from `sample_submission.csv` (**57,458** ids). Dummy `label` values in
+  that file were **ignored** — they are not ground truth.
+- Output column `label` is the positive-class **probability** (sigmoid of the one-logit
+  head), not a 0/1 decision at 0.5. Threshold 0.5 did not enter the uploaded file.
+- Local command: `scripts/generate_submission.py`. Overwrite refused without `--force`.
+- The CSV is git-ignored and is **not** a canonical committed metric artifact.
+
+### Local generation (MEASURED)
+
+| Quantity | Value |
+|---|---|
+| Rows | 57,458 |
+| Id order vs `sample_submission.csv` | identical |
+| Wall-clock | 39.9 s |
+| Device | `cuda:0` |
+| Score range | [0.0000, 1.0000] |
+| Share of scores ≥ 0.5 | 31.44% (sanity only; test labels unknown) |
+| Path | `outputs/submissions/pretrained_resnet18_submission.csv` |
+
+A 128-row `--limit` smoke wrote a separate git-ignored smoke CSV and is not a valid
+Kaggle file.
+
+### Kaggle scores (MEASURED from the Submission Details UI)
+
+| Field | Value |
+|---|---|
+| File | `pretrained_resnet18_submission.csv` (3 MiB) |
+| Status | Complete (after deadline) |
+| Score (public leaderboard ROC-AUC) | **0.9572** |
+| Private score (private leaderboard ROC-AUC) | **0.9311** |
+| Select for final score | disabled (contest already ended) |
+
+No local ROC-AUC on `test/` exists: labels are not in this repository.
+
+### Reading
+
+Validation ROC-AUC **0.9971155347841053** remains the project **selection** reference.
+The late public/private scores are an external check of the same frozen system. The drop
+is consistent with an optimistic random patch split and a different test distribution.
+It does **not** prove patient/slide leakage, does not isolate a cause, and was **not**
+used to pick a new checkpoint or threshold. Public 0.9572 minus private 0.9311 is a
+difference between two hidden test folds, not evidence of public-leaderboard tuning
+(this was a single late submit).
+
+### Unsupported claims
+
+This is not a new project reference. Not cross-slide generalisation. Not clinical
+deployment. Not a reason to move threshold 0.5.
+
+### Usage
+
+```powershell
+.\.venv\Scripts\python.exe scripts\generate_submission.py
+.\.venv\Scripts\python.exe scripts\generate_submission.py --force
+```
+
+Upload the CSV on the competition Submit page. There is no Kaggle CLI in this stack.

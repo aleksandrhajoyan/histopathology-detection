@@ -38,9 +38,13 @@ re-deriving context. Every number here is measured or read directly from code an
   `Phase 9: Finalize README`.
   No training. No new metric or figure artifact. The checkpoint remains git-ignored by
   policy.
-- **Phase 10 (presentation finalization) speaker-notes lock:** included in this Phase 10
-  record revision. No slide deck file. No training. No new metric or figure artifact. The
-  checkpoint remains git-ignored by policy.
+- **Phase 10 (presentation finalization) speaker-notes lock:**
+  `372a05b` `Phase 10: Finalize presentation notes`.
+  No slide deck file. No training. No new metric or figure artifact. The checkpoint
+  remains git-ignored by policy.
+- **Kaggle late submission (Experiment 8):** implementation and documentation are
+  uncommitted in the working tree (`src/submission.py`, `scripts/generate_submission.py`,
+  docs). The CSV is git-ignored. No training. The checkpoint remains git-ignored.
 - **Phase 3 implementation commit:** `934afcd2819faaa37a33ba9a564fe010755b7520`
   (`934afcd`) `Phase 3: Add converged baseline training controls`
 - **Phase 3 results and documentation:** `d66e2f50bbdf13fdfd9dba7d945a589cc359e16f`
@@ -126,10 +130,11 @@ now **0.9971155347841053** (`pretrained_resnet18`, epoch 27).
 **Phase 6 — Error Analysis is COMPLETE and committed.** **Phase 7 Grad-CAM Analysis is
 COMPLETE and committed.** **Phase 8 Standalone Inference is COMPLETE and committed**
 (`75f97a8`). **Phase 9 README Finalization is COMPLETE and committed** (`62e467c`).
-**Phase 10 Presentation Finalization is COMPLETE.** Implementation and documentation are
-included in this Phase 10 record revision. Threshold analysis remains unnumbered
-**FUTURE** work, pending an explicit clinical error-cost objective, and is not approved.
-No training experiment is approved.
+**Phase 10 Presentation Finalization is COMPLETE and committed** (`372a05b`).
+**Experiment 8 Kaggle late submission is implemented locally** (public **0.9572**,
+private **0.9311**); commit is left to the operator. Threshold analysis remains
+unnumbered **FUTURE** work, pending an explicit clinical error-cost objective, and is
+not approved. No training experiment is approved.
 
 **Phase 3 — Converged Baseline. Status: COMPLETE and committed.**
 
@@ -580,19 +585,24 @@ from the frozen checkpoint; batch size 1; no file writes; not clinical deploymen
 **Phase 9 README Finalization is COMPLETE and committed** (`62e467c`). Public README is a
 self-contained portfolio page. No new measurements.
 
-**Phase 10 Presentation Finalization is COMPLETE.** Speaker notes locked for the
-**2 September** talk (10 minutes plus 2 minutes Q&A). No slide deck file. No new
-measurements. Implementation and documentation are included in this Phase 10 record
-revision.
+**Phase 10 Presentation Finalization is COMPLETE and committed** (`372a05b`). Speaker
+notes locked for the **2 September** talk.
+
+**Experiment 8 — frozen Kaggle late submit.** Local CSV generated for 57,458 test
+images in 39.9 s from checkpoint SHA `f388fdec…052dcf`. Kaggle UI: public ROC-AUC
+**0.9572**, private **0.9311**, Complete (after deadline). Not used for selection or
+threshold tuning. CSV git-ignored. Source and docs are in the working tree pending an
+operator commit.
 
 **No training experiment is approved.** Threshold analysis remains unnumbered **FUTURE**
 work pending an explicit clinical error-cost objective. It is not approved. Phase 11
-Optional MLOps remains **FUTURE**.
+Optional MLOps remains **FUTURE** except that Kaggle CSV generation is done.
 
 1. **ResNet34 remains deferred.** Extra depth is currently less informative than the
    completed spatial attribution analysis of the ResNet18 system.
 
-No training may start without approval. The Kaggle test set remains unused.
+No training may start without approval. The Kaggle test set was scored once with a
+frozen checkpoint (Experiment 8) and was not used for selection or threshold tuning.
 
 ## 8. Runtime surprise (MEASURED FACT + UNVERIFIED HYPOTHESIS)
 

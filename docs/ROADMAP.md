@@ -419,14 +419,16 @@ only.
   no `_pending_` ResNet34/EfficientNet measurements, shortcut hypothesis not proven,
   out-of-scope items framed as not holes in the talk. `docs/ROADMAP.md`,
   `docs/CURRENT_STATE.md`, and the README project-state line were updated with this record.
-- **Follow-on:** Phase 11 Optional MLOps / Cleanup remains FUTURE.
+- **Follow-on:** Kaggle submission generation for the frozen ResNet18 is COMPLETE
+  (Experiment 8). Phase 11 Optional MLOps / Cleanup remains FUTURE (linters, tests).
 
 ## Phase 11 — Optional MLOps / Cleanup — FUTURE
 
-- **Objective:** Only what submission requires.
-- **Status:** deliberately deprioritised.
-- **Candidates if needed:** Kaggle submission generation into `outputs/submissions/`;
-  installing the already-configured ruff/black/isort; a minimal test suite.
+- **Objective:** Only what submission requires beyond the frozen Kaggle CSV path.
+- **Status:** deliberately deprioritised. Kaggle submission generation is **done**
+  (`src/submission.py`, `scripts/generate_submission.py`, Experiment 8). Remaining
+  candidates if needed: installing the already-configured ruff/black/isort; a minimal
+  test suite.
 
 ## Deferred / optional model work
 

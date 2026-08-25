@@ -505,6 +505,9 @@ Established by measurement:
   (epoch 27 of 30, 73.62 min, 1,688 MiB). Delta vs 0.987654 is **+0.009462**, above
   +0.0010. Adopted as the new project reference. Architecture, pretraining, and LR moved
   together; this does **not** isolate a cause.
+- **A frozen late Kaggle submit of that checkpoint scored 0.9572 public / 0.9311
+  private ROC-AUC.** Not used for selection. The drop from 0.997 is consistent with an
+  optimistic patch split; it does not prove slide leakage.
 - **On that selected system, 398 FN and 484 FP remain at untuned 0.5.** Rare low-texture
   positives were disproportionately difficult (12/21 FN). Coarse centre/border summaries
   did not separate errors. This is the model-selection split, not a new test.
@@ -521,8 +524,9 @@ Out of scope for this talk — the presentation is complete without them:
 **Limitations, stated plainly and not as an afterthought:**
 - No patient/slide metadata exists, so the random patch split **may produce an optimistic
   validation estimate** and does not measure independent cross-slide generalisation.
-- The Kaggle test set was never used for model selection or threshold tuning. Every number
-  in this talk is validation performance.
+- The Kaggle test set was not used for model selection or threshold tuning. A frozen
+  late submit scored **0.9572** public / **0.9311** private. Talk numbers for the
+  selected system remain the validation figures unless the Kaggle scores are asked for.
 - Three variables moved together in the converged run, so no single-component causal claim
   is available.
 - The converged BaselineCNN's best epoch was the final epoch (30 of 30), so no hard
@@ -650,6 +654,10 @@ Likely questions and the measured answers:
   never touched. The frozen statistics are then applied to validation too, which is the
   correct thing to do — the estimator saw no held-out pixel, and applying a fixed transform
   to unseen data is exactly what deployment does.
+- **"What was your Kaggle score?"** Late submit of the frozen epoch-27 checkpoint:
+  public ROC-AUC **0.9572**, private **0.9311**. That is not the 0.997 validation
+  number, was not used to pick the model, and does not prove slide leakage. The drop
+  is consistent with an optimistic random patch split.
 - **"Can you run one image?"** Yes: `scripts/predict.py` on one local 96x96 `.tif` /
   `.tiff`, from the git-ignored checkpoint. Scores are uncalibrated; they are not
   clinical probabilities. A fresh clone cannot run this until

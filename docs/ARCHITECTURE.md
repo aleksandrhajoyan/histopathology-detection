@@ -71,6 +71,7 @@ histopathologic-cancer-detection/
 │   ├── verify_gradcam.py             Phase 7 units, locked IDs, two-run smoke
 │   ├── predict.py                    Phase 8; one-image CLI, writes no files
 │   ├── verify_predict.py             Phase 8 gates A–G
+│   ├── generate_submission.py        Experiment 8; Kaggle test probabilities CSV
 │   ├── compute_normalization_stats.py  Phase 4; measures the train-only statistics
 │   └── verify_normalization_stats.py   Phase 4; verifies them and the preset
 │
@@ -87,7 +88,8 @@ histopathologic-cancer-detection/
 │   ├── error_analysis.py             Phase 6; identified batches, gates, figures; COMPLETE
 │   ├── gradcam.py                    Phase 7; Grad-CAM primitive and descriptors; COMPLETE
 │   ├── eda_utils.py
-│   └── predict.py                    Phase 8; standalone inference library; COMPLETE
+│   ├── predict.py                    Phase 8; standalone inference library; COMPLETE
+│   └── submission.py                 Experiment 8; Kaggle id/probability CSV helpers
 │
 ├── train/                            [ignored] 220,025 raw TIFF
 ├── test/                             [ignored] 57,458 raw TIFF
@@ -110,7 +112,7 @@ repository and fail cleanly before heavy imports.
 - `ProjectPaths` — frozen dataclass exposing every canonical location as a property:
   `train_images`, `test_images`, `train_labels`, `sample_submission`, `data_dir`,
   `train_split`, `val_split`, `split_metadata`, `figures_dir`, `logs_dir`,
-  `checkpoints_dir`, `metrics_dir`, `config_file`.
+  `checkpoints_dir`, `metrics_dir`, `submissions_dir`, `config_file`.
   Guards: `require_dataset()`, `require_split()`, `ensure_output_dirs()`.
 - `get_paths(start)` — constructor helper.
 - `set_seed(seed=42, *, deterministic=False)` — seeds `random`, `numpy`,
@@ -331,6 +333,13 @@ Arguments: positional image path; `--checkpoint`; `--device {auto,cpu,cuda}`; `-
 There is no threshold override, config flag, directory mode, batch mode, or output-file
 flag. The CLI writes no files. Errors go to stderr.
 
+### `src/submission.py`
+Helpers for Experiment 8. No CLI. Loads ids from `sample_submission.csv` in platform
+order, checks that each `test/<id>.tif` exists, collects sigmoid probabilities from a
+batched loader while **ignoring dummy sample labels**, and writes `id,label` with
+`label` = probability. Failures are `SubmissionError`. Scientific scores live in
+`docs/EXPERIMENT_LOG.md` Experiment 8.
+
 ## 3. Scripts
 
 | Script | Purpose | Exit codes |
@@ -348,6 +357,7 @@ flag. The CLI writes no files. Errors go to stderr.
 | `verify_gradcam.py` | Phase 7 gates: synthetic CAM, hook cleanup, offline rebuild, 64 error IDs vs Phase 6 `rank_gallery`, 64 TP/TN controls vs the locked margin/full-ID mergesort, two independent temporary smokes. Does not launch the canonical 128×2 run. | 0 / 1 |
 | `predict.py` | Phase 8 one-image CLI. Loads a local checkpoint, applies the checkpoint validation transform, forwards batch size 1, prints human text or JSON. Writes no files. No threshold override, config flag, directory mode, or batch mode. `--device` is `auto`, `cpu`, or `cuda`. | 0 / 1 |
 | `verify_predict.py` | Phase 8 gates A–G: units, image contract, offline rebuild, batch-1 sanity vs locked Phase 6 CSV, same-shape replay, CLI/failures, protected hashes. Trains nothing. Does not read Kaggle test images. | 0 / 1 |
+| `generate_submission.py` | Experiment 8: scores unlabelled `test/` ids from `sample_submission.csv` with a frozen checkpoint; writes a git-ignored probability CSV. Dummy sample labels are ignored. No test metric. `--limit` is smoke-only. Refuses overwrite without `--force`. | 0 / 1 |
 | `compute_normalization_stats.py` | Measures per-channel mean/std over the fixed training split only and writes `data/train_normalization_stats.json`. Refuses to overwrite without `--force`; `--limit` is debug-only and may not write the canonical path. | 0 / 1 |
 | `verify_normalization_stats.py` | 92 checks: accumulator arithmetic on synthetic pixels, the committed artifact re-derived from its raw integers, preset-to-artifact equality, the incumbent presets, transform ordering, and the D4 policy. Reads no image, builds no model, touches no GPU. | 0 / 1 |
 
@@ -545,7 +555,9 @@ Per experiment `<tag>`:
 `outputs/figures/**`, `outputs/metrics/`, `outputs/metrics/**`, `outputs/logs/`,
 `outputs/submissions/`, and `outputs/**/.gitkeep`. Both a directory and its contents must
 be re-included, because git cannot un-ignore a file whose parent is still excluded.
-`outputs/checkpoints/` is deliberately absent from that list.
+`outputs/checkpoints/` is deliberately absent from that list. Submission **CSV files**
+remain ignored: `!outputs/submissions/` un-ignores only the directory, not
+`pretrained_resnet18_submission.csv`.
 
 ## 10. Module dependency graph
 
@@ -560,7 +572,8 @@ utils.py        (no internal deps)
    ├── trainer.py   (torch/numpy only)
    ├── error_analysis.py -> dataset, metrics, utils (matplotlib lazy in figure writers)
    ├── gradcam.py   (torch/numpy only)
-   └── predict.py   -> model, trainer, transforms, utils
+   ├── predict.py   -> model, trainer, transforms, utils
+   └── submission.py -> utils (IMAGE_EXTENSION)
 
 scripts/train_baseline.py            -> dataset, metrics, model, split, trainer,
                                         transforms, utils
@@ -576,6 +589,8 @@ scripts/verify_gradcam.py            -> error_analysis, gradcam, model, split, t
                                         transforms, utils (+ subprocess to
                                         generate_gradcam.py)
 scripts/predict.py                   -> predict, trainer, utils
+scripts/generate_submission.py       -> dataset, predict, submission, trainer,
+                                        transforms, utils
 scripts/verify_predict.py            -> error_analysis, model, predict, split, trainer,
                                         transforms, utils (+ subprocess to predict.py)
 scripts/verify_data_pipeline.py      -> split, utils (+ dataset, transforms lazily)
