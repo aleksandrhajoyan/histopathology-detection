@@ -238,11 +238,13 @@ No threshold override, config flag, directory mode, batch mode, or output-file f
 Default checkpoint: `outputs/checkpoints/pretrained_resnet18_best.pt` (git-ignored).
 A fresh clone cannot run this command until that file exists locally.
 
-`logit` is the raw one-logit output. `positive_probability` is the sigmoid score.
-`prediction` is `positive_probability >=` the checkpoint threshold (0.5 here, not claimed
-optimal). `predicted_class_score` is `p` if positive and `1-p` otherwise; there is no
-schema field named confidence. Positive description: metastatic tissue predicted in
-central 32x32 region. Negative: metastatic tissue not predicted in central 32x32 region.
+Default stdout is three lines: `prediction` (`positive` / `negative`), `threshold`, and
+`model_name`. `--json` still prints the full record: `logit` is the raw one-logit output;
+`positive_probability` is the sigmoid score; `prediction` is
+`positive_probability >=` the checkpoint threshold (0.5 here, not claimed optimal);
+`predicted_class_score` is `p` if positive and `1-p` otherwise; there is no schema field
+named confidence. Positive description: metastatic tissue predicted in central 32x32
+region. Negative: metastatic tissue not predicted in central 32x32 region.
 
 Scores are not calibrated clinical probabilities. Batch-size-1 scores need not be
 byte-identical to validation batch-64/37 scores.

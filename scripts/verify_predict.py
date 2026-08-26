@@ -658,39 +658,22 @@ def gate_f(loaded: LoadedInference) -> None:
     check("default checkpoint path works", default_run.returncode == 0, default_err)
     human = default_run.stdout.decode("utf-8")
     human_l = human.lower()
-    check("human output includes image path meaning", "image" in human_l)
-    check("human output includes checkpoint path meaning", "checkpoint" in human_l)
-    check("human output includes checkpoint sha", "sha256" in human_l)
-    check("human output includes model and epoch", "model" in human_l and "epoch" in human_l)
-    check("human output includes normalization", "normalization" in human_l)
+    check("human output includes prediction", "prediction" in human_l)
     check(
-        "human output includes device and batch size",
-        "device" in human_l and "batch size" in human_l,
-    )
-    check("human output includes raw logit", "logit" in human_l)
-    check(
-        "human output includes positive-class model score",
-        "positive-class model score" in human_l,
+        "human output prediction is positive or negative",
+        "positive" in human_l or "negative" in human_l,
     )
     check("human output includes threshold", "threshold" in human_l)
-    check("human output includes prediction name", "prediction" in human_l)
-    check("human output includes metastatic-tissue description", "metastatic tissue" in human_l)
-    check(
-        "human output labels predicted-class score uncalibrated",
-        "predicted-class score (uncalibrated)" in human_l,
-    )
-    check("human output includes margin", "margin" in human_l)
-    check(
-        "human output includes generated disclaimers",
-        all(item in human for item in expected_disclaimers),
-    )
+    check("human output includes model_name", "model_name" in human_l)
+    check("human output omits logit", "logit" not in human_l)
+    check("human output omits disclaimers block", "disclaimers" not in human_l)
     check(
         "human output does not use untuned-convention wording",
         "untuned reporting convention" not in human_l,
     )
     check(
         "human output does not claim clinical probability",
-        "calibrated clinical probabilities" in human,
+        "clinical" not in human_l,
     )
 
     explicit = run_cli([str(image_path), "--checkpoint", str(checkpoint), "--device", "cpu"])

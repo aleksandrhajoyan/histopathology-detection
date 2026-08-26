@@ -331,7 +331,9 @@ CLI (`scripts/predict.py`; `src/` has no CLI):
 
 Arguments: positional image path; `--checkpoint`; `--device {auto,cpu,cuda}`; `--json`.
 There is no threshold override, config flag, directory mode, batch mode, or output-file
-flag. The CLI writes no files. Errors go to stderr.
+flag. The CLI writes no files. Errors go to stderr. Default stdout is three lines:
+`prediction` (`positive` / `negative`), `threshold`, `model_name`. `--json` still prints
+the full schema, including logit, probability, and disclaimers.
 
 ### `src/submission.py`
 Helpers for Experiment 8. No CLI. Loads ids from `sample_submission.csv` in platform
@@ -355,7 +357,7 @@ batched loader while **ignoring dummy sample labels**, and writes `id,label` wit
 | `verify_error_analysis.py` | Phase 6 gates: synthetic units, CSV round-trip, CLI refusals, evaluator SHA regression, 257-row remainder smoke. Does not launch the canonical run. | 0 / 1 |
 | `generate_gradcam.py` | Phase 7 Grad-CAM of a frozen checkpoint. Replays each selected ID in its original validation batch window (64; last remainder 37). Canonical mode writes 256 sample×layer rows, four primary-layer3 error galleries, and one rank-1 presentation figure. No layer4 galleries. Smoke cannot use the canonical tag or canonical output directories. Refuses overwrite unless `--force`. Never writes Phase 6 artifacts. Canonical `pretrained_resnet18` run is COMPLETE. | 0 / 1 |
 | `verify_gradcam.py` | Phase 7 gates: synthetic CAM, hook cleanup, offline rebuild, 64 error IDs vs Phase 6 `rank_gallery`, 64 TP/TN controls vs the locked margin/full-ID mergesort, two independent temporary smokes. Does not launch the canonical 128×2 run. | 0 / 1 |
-| `predict.py` | Phase 8 one-image CLI. Loads a local checkpoint, applies the checkpoint validation transform, forwards batch size 1, prints human text or JSON. Writes no files. No threshold override, config flag, directory mode, or batch mode. `--device` is `auto`, `cpu`, or `cuda`. | 0 / 1 |
+| `predict.py` | Phase 8 one-image CLI. Loads a local checkpoint, applies the checkpoint validation transform, forwards batch size 1. Default stdout: prediction, threshold, model_name. `--json` prints the full schema. Writes no files. No threshold override, config flag, directory mode, or batch mode. `--device` is `auto`, `cpu`, or `cuda`. | 0 / 1 |
 | `verify_predict.py` | Phase 8 gates A–G: units, image contract, offline rebuild, batch-1 sanity vs locked Phase 6 CSV, same-shape replay, CLI/failures, protected hashes. Trains nothing. Does not read Kaggle test images. | 0 / 1 |
 | `generate_submission.py` | Experiment 8: scores unlabelled `test/` ids from `sample_submission.csv` with a frozen checkpoint; writes a git-ignored probability CSV. Dummy sample labels are ignored. No test metric. `--limit` is smoke-only. Refuses overwrite without `--force`. | 0 / 1 |
 | `compute_normalization_stats.py` | Measures per-channel mean/std over the fixed training split only and writes `data/train_normalization_stats.json`. Refuses to overwrite without `--force`; `--limit` is debug-only and may not write the canonical path. | 0 / 1 |

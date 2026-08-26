@@ -48,15 +48,6 @@ CLI_JSON_KEYS: tuple[str, ...] = (
 )
 
 
-def display_path(path: Path, root: Path) -> str:
-    """Render ``path`` relative to the repository root, or absolute if it lies outside."""
-    resolved = Path(path).resolve()
-    try:
-        return str(resolved.relative_to(root))
-    except ValueError:
-        return str(resolved)
-
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path, help="Path to one .tif / .tiff patch.")
@@ -81,33 +72,13 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def format_human(
-    result: PredictionResult,
-    *,
-    image_display: str,
-    checkpoint_display: str,
-) -> str:
-    lines = [
-        f"image                         : {image_display}",
-        f"checkpoint                    : {checkpoint_display}",
-        f"checkpoint sha256             : {result.checkpoint_sha256}",
-        f"model                         : {result.model_name}",
-        f"epoch                         : {result.epoch}",
-        f"normalization                 : {result.normalization}",
-        f"device                        : {result.device}",
-        f"batch size                    : {result.batch_size}",
-        f"logit                         : {result.logit:.17g}",
-        f"positive-class model score    : {result.positive_probability:.17g}",
-        f"threshold                     : {result.threshold:.17g}",
-        f"prediction                    : {result.prediction_name}",
-        f"description                   : {result.prediction_description}",
-        f"predicted-class score (uncalibrated) : {result.predicted_class_score:.17g}",
-        f"margin                        : {result.margin:.17g}",
-        "",
-        "Disclaimers:",
-    ]
-    lines.extend(f"- {item}" for item in result_to_dict(result)["disclaimers"])
-    return "\n".join(lines) + "\n"
+def format_human(result: PredictionResult) -> str:
+    """Short operator-facing print. Full fields remain on ``--json``."""
+    return (
+        f"prediction : {result.prediction_name}\n"
+        f"threshold  : {format(result.threshold, '.17g')}\n"
+        f"model_name : {result.model_name}\n"
+    )
 
 
 def cli_payload(
@@ -146,13 +117,7 @@ def main() -> int:
                 + "\n"
             )
         else:
-            sys.stdout.write(
-                format_human(
-                    result,
-                    image_display=display_path(Path(args.image), paths.root),
-                    checkpoint_display=display_path(checkpoint_path, paths.root),
-                )
-            )
+            sys.stdout.write(format_human(result))
         return 0
     except (PredictionError, FileNotFoundError, RuntimeError) as exc:
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
